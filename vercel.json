@@ -1,10 +1,8 @@
 {
+  "framework": "vite",
   "buildCommand": "cd apps/web-dashboard && npm install && npm run build",
   "outputDirectory": "apps/web-dashboard/dist",
   "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
