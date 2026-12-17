@@ -1,0 +1,23 @@
+# CAMPUS CLOUD — Local Development Dependencies
+# Usage: Optional helper for local development services (e.g., test PostgreSQL instance in Phase 4).
+# The Core Agent itself runs directly on the host so it can manage Docker Engine via WSL2.
+
+services:
+  # Placeholder for Phase 4 local dev PostgreSQL testing
+  postgres-dev:
+    image: postgres:16-alpine
+    container_name: campuscloud-postgres-dev
+    profiles: ["dev-db"]
+    environment:
+      POSTGRES_USER: campuscloud
+      POSTGRES_PASSWORD: campuscloud_dev_only
+      POSTGRES_DB: campuscloud_dev
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - campuscloud_pg_dev:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  campuscloud_pg_dev:
+
