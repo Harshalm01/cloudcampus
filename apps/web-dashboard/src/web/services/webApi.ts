@@ -1,5 +1,6 @@
 import { getStoredToken } from "../../lib/api";
 import type { StudioTreeNode } from "../../studio/services/studioApi";
+import { browserWebStore, isBrowserWebMode } from "./browserWebStore";
 
 export interface WebProjectItem {
   id: string;
@@ -51,17 +52,27 @@ export const webApi = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
-  templates: () => webFetch<{ items: { id: string; label: string }[] }>("/api/v1/web/templates"),
-  projects: () => webFetch<{ items: WebProjectItem[] }>("/api/v1/web/projects"),
-  createProject: (name: string, template_id: string, description?: string) =>
-    webFetch<WebProjectItem>("/api/v1/web/projects", {
-      method: "POST",
-      body: JSON.stringify({ name, template_id, description: description ?? null }),
-    }),
-  deleteProject: (id: string) =>
-    webFetch<{ deleted: string }>(`/api/v1/web/projects/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    }),
+  templates: async () =>
+    isBrowserWebMode()
+      ? browserWebStore.templates()
+      : webFetch<{ items: { id: string; label: string }[] }>("/api/v1/web/templates"),
+  projects: async () =>
+    isBrowserWebMode()
+      ? browserWebStore.projects()
+      : webFetch<{ items: WebProjectItem[] }>("/api/v1/web/projects"),
+  createProject: async (name: string, template_id: string, description?: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.createProject(name, template_id, description)
+      : webFetch<WebProjectItem>("/api/v1/web/projects", {
+          method: "POST",
+          body: JSON.stringify({ name, template_id, description: description ?? null }),
+        }),
+  deleteProject: async (id: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.deleteProject(id)
+      : webFetch<{ deleted: string }>(`/api/v1/web/projects/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        }),
   importZip: async (name: string, file: File): Promise<WebProjectItem> => {
     const buf = await file.arrayBuffer();
     return webFetch<WebProjectItem>(`/api/v1/web/projects/import-zip?name=${encodeURIComponent(name)}`, {
@@ -74,47 +85,65 @@ export const webApi = {
     const token = getStoredToken();
     return `/api/v1/web/projects/${encodeURIComponent(id)}/export${token ? `?token=${encodeURIComponent(token)}` : ""}`;
   },
-  fileTree: (projectId: string) =>
-    webFetch<{ items: StudioTreeNode[] }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/files/tree`),
-  readFile: (projectId: string, path: string) =>
-    webFetch<{ path: string; content: string; sha256: string }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/files/read?path=${encodeURIComponent(path)}`
-    ),
-  writeFile: (projectId: string, path: string, content: string, expected_sha256?: string) =>
-    webFetch<{ path: string; sha256: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/files/write`, {
-      method: "POST",
-      body: JSON.stringify({ path, content, expected_sha256 }),
-    }),
-  createEntry: (projectId: string, path: string, type: "file" | "directory") =>
-    webFetch<{ path: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/files/create`, {
-      method: "POST",
-      body: JSON.stringify({ path, type }),
-    }),
-  renameEntry: (projectId: string, old_path: string, new_path: string) =>
-    webFetch<{ path: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/files/rename`, {
-      method: "POST",
-      body: JSON.stringify({ old_path, new_path }),
-    }),
-  deleteEntry: (projectId: string, path: string) =>
-    webFetch<{ deleted: string }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/files/delete?path=${encodeURIComponent(path)}`,
-      { method: "DELETE" }
-    ),
-  integrations: () =>
-    webFetch<{
-      github: { connected: boolean; account_label: string | null };
-      vercel: { connected: boolean; account_label: string | null };
-    }>("/api/v1/web/integrations"),
-  connectIntegration: (provider: "github" | "vercel", token: string) =>
-    webFetch<{ provider: string; connected: boolean; account_label: string }>(
-      "/api/v1/web/integrations/connect",
-      { method: "POST", body: JSON.stringify({ provider, token }) }
-    ),
-  disconnectIntegration: (provider: "github" | "vercel") =>
-    webFetch<{ provider: string; connected: boolean }>(
-      `/api/v1/web/integrations/${provider}`,
-      { method: "DELETE" }
-    ),
+  fileTree: async (projectId: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.fileTree(projectId)
+      : webFetch<{ items: StudioTreeNode[] }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/files/tree`),
+  readFile: async (projectId: string, path: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.readFile(projectId, path)
+      : webFetch<{ path: string; content: string; sha256: string }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/files/read?path=${encodeURIComponent(path)}`
+        ),
+  writeFile: async (projectId: string, path: string, content: string, expected_sha256?: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.writeFile(projectId, path, content)
+      : webFetch<{ path: string; sha256: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/files/write`, {
+          method: "POST",
+          body: JSON.stringify({ path, content, expected_sha256 }),
+        }),
+  createEntry: async (projectId: string, path: string, type: "file" | "directory") =>
+    isBrowserWebMode()
+      ? browserWebStore.createEntry(projectId, path, type)
+      : webFetch<{ path: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/files/create`, {
+          method: "POST",
+          body: JSON.stringify({ path, type }),
+        }),
+  renameEntry: async (projectId: string, old_path: string, new_path: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.renameEntry(projectId, old_path, new_path)
+      : webFetch<{ path: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/files/rename`, {
+          method: "POST",
+          body: JSON.stringify({ old_path, new_path }),
+        }),
+  deleteEntry: async (projectId: string, path: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.deleteEntry(projectId, path)
+      : webFetch<{ deleted: string }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/files/delete?path=${encodeURIComponent(path)}`,
+          { method: "DELETE" }
+        ),
+  integrations: async () =>
+    isBrowserWebMode()
+      ? browserWebStore.integrations()
+      : webFetch<{
+          github: { connected: boolean; account_label: string | null };
+          vercel: { connected: boolean; account_label: string | null };
+        }>("/api/v1/web/integrations"),
+  connectIntegration: async (provider: "github" | "vercel", token: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.connectIntegration(provider, token)
+      : webFetch<{ provider: string; connected: boolean; account_label: string }>(
+          "/api/v1/web/integrations/connect",
+          { method: "POST", body: JSON.stringify({ provider, token }) }
+        ),
+  disconnectIntegration: async (provider: "github" | "vercel") =>
+    isBrowserWebMode()
+      ? browserWebStore.disconnectIntegration(provider)
+      : webFetch<{ provider: string; connected: boolean }>(
+          `/api/v1/web/integrations/${provider}`,
+          { method: "DELETE" }
+        ),
   githubRepos: (q = "") =>
     webFetch<{
       items: { full_name: string; name: string; private: boolean; default_branch: string; clone_url: string }[];
@@ -136,36 +165,48 @@ export const webApi = {
       `/api/v1/web/projects/${encodeURIComponent(projectId)}/deploy`,
       { method: "POST", body: JSON.stringify({ provider: "vercel", target }) }
     ),
-  deployments: (projectId: string) =>
-    webFetch<{
-      items: { id: string; provider: string; status: string; url: string | null; target: string; created_at: string | null }[];
-    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/deployments`),
+  deployments: async (projectId: string) =>
+    isBrowserWebMode()
+      ? { items: [] }
+      : webFetch<{
+          items: { id: string; provider: string; status: string; url: string | null; target: string; created_at: string | null }[];
+        }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/deployments`),
   refreshDeployment: (deploymentId: string) =>
     webFetch<{ id: string; status: string; url: string | null; logs: string[] }>(
       `/api/v1/web/deployments/${encodeURIComponent(deploymentId)}/refresh`
     ),
-  envVars: (projectId: string) =>
-    webFetch<{ items: { key: string; value: string; is_secret: boolean }[] }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/env`
-    ),
-  saveEnvVars: (projectId: string, variables: { key: string; value: string; is_secret: boolean }[]) =>
-    webFetch<{ updated: number }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/env`, {
-      method: "PUT",
-      body: JSON.stringify({ variables }),
-    }),
-  databases: (projectId: string) =>
-    webFetch<{ items: { id: string; provider: string; label: string; status: string }[] }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases`
-    ),
-  addDatabase: (projectId: string, payload: { provider: string; label: string; connection_string: string }) =>
-    webFetch<{ id: string; provider: string; label: string; status: string }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases`,
-      { method: "POST", body: JSON.stringify(payload) }
-    ),
-  deleteDatabase: (projectId: string, dbLinkId: string) =>
-    webFetch<{ deleted: string }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbLinkId)}`,
-      { method: "DELETE" }
-    ),
+  envVars: async (projectId: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.envVars(projectId)
+      : webFetch<{ items: { key: string; value: string; is_secret: boolean }[] }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/env`
+        ),
+  saveEnvVars: async (projectId: string, variables: { key: string; value: string; is_secret: boolean }[]) =>
+    isBrowserWebMode()
+      ? browserWebStore.saveEnvVars(projectId, variables)
+      : webFetch<{ updated: number }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/env`, {
+          method: "PUT",
+          body: JSON.stringify({ variables }),
+        }),
+  databases: async (projectId: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.databases(projectId)
+      : webFetch<{ items: { id: string; provider: string; label: string; status: string }[] }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases`
+        ),
+  addDatabase: async (projectId: string, payload: { provider: string; label: string; connection_string: string }) =>
+    isBrowserWebMode()
+      ? browserWebStore.addDatabase(projectId, payload)
+      : webFetch<{ id: string; provider: string; label: string; status: string }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases`,
+          { method: "POST", body: JSON.stringify(payload) }
+        ),
+  deleteDatabase: async (projectId: string, dbLinkId: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.deleteDatabase(projectId, dbLinkId)
+      : webFetch<{ deleted: string }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbLinkId)}`,
+          { method: "DELETE" }
+        ),
 };
 
