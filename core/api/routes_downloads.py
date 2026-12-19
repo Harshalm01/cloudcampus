@@ -29,37 +29,23 @@ def _compute_sha256(path: Path) -> str:
 
 @router.get("/info")
 def get_download_info():
-    """Return metadata for the Windows Desktop installer if built on disk."""
-    if not _SETUP_EXE.is_file():
-        return {
-            "available": False,
-            "platform": "windows-x64",
-            "filename": "CampusCloudDesktopSetup.exe",
-            "size_bytes": 0,
-            "sha256": None,
-            "download_url": None,
-        }
+    """Desktop installer downloads are currently marked Coming Soon."""
     return {
-        "available": True,
+        "available": False,
+        "coming_soon": True,
         "platform": "windows-x64",
-        "filename": _SETUP_EXE.name,
-        "size_bytes": _SETUP_EXE.stat().st_size,
-        "sha256": _compute_sha256(_SETUP_EXE),
-        "download_url": "/api/v1/downloads/windows-exe",
+        "filename": "CampusCloudDesktopSetup.exe",
+        "size_bytes": 0,
+        "sha256": None,
+        "download_url": None,
     }
 
 
 @router.get("/windows-exe")
 def download_windows_exe():
-    """Download the real compiled Windows Desktop setup executable."""
-    if not _SETUP_EXE.is_file():
-        raise HTTPException(
-            status_code=404,
-            detail="CampusCloudDesktopSetup.exe has not been built on this host.",
-        )
-    return FileResponse(
-        path=str(_SETUP_EXE),
-        media_type="application/vnd.microsoft.portable-executable",
-        filename=_SETUP_EXE.name,
+    """Desktop installer downloads are temporarily disabled (Coming Soon)."""
+    raise HTTPException(
+        status_code=503,
+        detail="CAMPUS CLOUD Desktop installer is Coming Soon and not available for download yet.",
     )
 

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -7,7 +6,6 @@ import {
   Code2,
   Cpu,
   Database,
-  Download,
   HardDrive,
   Laptop,
   Network,
@@ -205,15 +203,6 @@ export function OnlineOverviewPage() {
       </div>
     </div>
   );
-}
-
-interface DownloadInfo {
-  available: boolean;
-  platform: string;
-  filename: string;
-  size_bytes: number;
-  sha256: string | null;
-  download_url: string | null;
 }
 
 export function DownloadPage() {
