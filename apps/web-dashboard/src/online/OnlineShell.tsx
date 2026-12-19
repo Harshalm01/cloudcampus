@@ -52,6 +52,23 @@ export function OnlineShell() {
     checkAuth();
   }, [checkAuth]);
 
+  useEffect(() => {
+    if (!authStatus?.authenticated) return;
+    let cancelled = false;
+    fetch("/api/v1/web/templates", { credentials: "include" })
+      .then((res) => {
+        if (!cancelled) {
+          setBrowserWebMode(res.status === 404);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBrowserWebMode(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authStatus?.authenticated]);
+
   async function handleLogout() {
     try {
       await api.logout();
