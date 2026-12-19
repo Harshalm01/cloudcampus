@@ -65,13 +65,31 @@ class VercelDeploymentProvider(DeploymentProvider):
         target: str = "production",
     ) -> ExternalDeploymentResult:
         headers = self._headers(token)
+        # If this is a monorepo with no root package.json (e.g. Python backend + frontend subdir),
+        # deploy the frontend directory directly as the upload root so Vercel never treats
+        # root pyproject.toml as a Python serverless app (even on existing Vercel projects).
+        upload_root = workspace_dir
+        effective_framework = _map_framework(framework)
+        if not (workspace_dir / "package.json").is_file():
+            for subdir in ("apps/web-dashboard", "apps/web", "frontend", "client", "web"):
+                candidate = workspace_dir / subdir / "package.json"
+                if candidate.is_file():
+                    upload_root = workspace_dir / subdir
+                    if not effective_framework:
+                        effective_framework = "vite"
+                    break
+        if not effective_framework and any(
+            (upload_root / f).is_file() for f in ("vite.config.ts", "vite.config.js", "vite.config.mjs")
+        ):
+            effective_framework = "vite"
+
         files_to_upload: list[tuple[str, bytes, str]] = []
 
-        for dirpath, dirnames, filenames in os.walk(workspace_dir):
+        for dirpath, dirnames, filenames in os.walk(upload_root):
             dirnames[:] = [d for d in dirnames if d not in _IGNORED]
             for fname in filenames:
                 fpath = Path(dirpath) / fname
-                rel = fpath.relative_to(workspace_dir).as_posix()
+                rel = fpath.relative_to(upload_root).as_posix()
                 raw = fpath.read_bytes()
                 sha1 = hashlib.sha1(raw).hexdigest()
                 files_to_upload.append((rel, raw, sha1))
@@ -105,13 +123,14 @@ class VercelDeploymentProvider(DeploymentProvider):
             "name": project_slug,
             "files": files_payload,
             "target": "production" if target == "production" else None,
-            "projectSettings": {"framework": _map_framework(framework)},
+            "projectSettings": {"framework": effective_framework},
         }
         if env_vars:
             body["env"] = env_vars
 
         dep_resp = httpx.post(
             f"{_VERCEL_API}/v13/deployments",
+            params={"skipAutoDetectionConfirmation": "1"},
             headers=headers,
             json={k: v for k, v in body.items() if v is not None},
             timeout=30.0,

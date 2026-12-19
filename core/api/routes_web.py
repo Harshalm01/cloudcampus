@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
+import re
+import secrets
 import shutil
+import smtplib
+import urllib.parse
+import urllib.request
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -25,8 +32,10 @@ from core.auth.service import (
 )
 from core.config import get_settings
 from core.database.models import (
+    EmailOtpCode,
     User,
     UserIntegration,
+    WebAccount,
     WebDatabaseLink,
     WebDeployment,
     WebEnvVar,
@@ -118,6 +127,153 @@ class WebAuthRequest(BaseModel):
     password: str = Field(min_length=6, max_length=128)
 
 
+class OtpRequestPayload(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+
+
+class OtpVerifyPayload(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class GoogleAuthPayload(BaseModel):
+    id_token: str = Field(min_length=10)
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_email(raw: str) -> str:
+    email = raw.strip().lower()
+    if not _EMAIL_RE.match(email):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_EMAIL", "message": "Enter a valid email address."},
+        )
+    return email
+
+
+def _otp_hash(email: str, code: str) -> str:
+    return hashlib.sha256(f"{email}:{code}".encode("utf-8")).hexdigest()
+
+
+def _find_or_create_web_account(
+    db: Session,
+    email: str,
+    provider: str,
+    display_name: str | None = None,
+    avatar_url: str | None = None,
+) -> tuple[User, WebAccount]:
+    acct = db.scalar(select(WebAccount).where(WebAccount.email == email))
+    if acct:
+        user = db.get(User, acct.user_id)
+        if user:
+            if display_name and not acct.display_name:
+                acct.display_name = display_name
+            if avatar_url and acct.avatar_url != avatar_url:
+                acct.avatar_url = avatar_url
+            db.commit()
+            db.refresh(acct)
+            return user, acct
+
+    local = re.sub(r"[^a-zA-Z0-9_-]", "-", email.split("@", 1)[0]).strip("-") or "user"
+    uname = f"{local[:32]}-{secrets.token_hex(3)}"
+    while db.scalar(select(User).where(User.username == uname)):
+        uname = f"{local[:32]}-{secrets.token_hex(4)}"
+
+    user = User(username=uname, password_hash=hash_password(secrets.token_urlsafe(32)))
+    db.add(user)
+    db.flush()
+
+    acct = WebAccount(
+        user_id=user.id,
+        email=email,
+        provider=provider,
+        display_name=display_name or email.split("@", 1)[0],
+        avatar_url=avatar_url,
+    )
+    db.add(acct)
+    db.commit()
+    db.refresh(user)
+    db.refresh(acct)
+    return user, acct
+
+
+def _send_otp_email(email: str, code: str) -> bool:
+    settings = get_settings()
+    if not settings.smtp_host:
+        return False
+    msg = EmailMessage()
+    msg["Subject"] = f"CAMPUS CLOUD · Your verification code is {code}"
+    msg["From"] = f"CAMPUS CLOUD <{settings.smtp_from or settings.smtp_user or 'noreply@campuscloud.local'}>"
+    msg["To"] = email
+    msg.set_content(
+        f"Your CAMPUS CLOUD Online verification code is: {code}\n\n"
+        "This code expires in 10 minutes. If you did not request it, you can ignore this email."
+    )
+    digit_cells = "".join(
+        f'<td style="padding:0 4px;"><div style="width:42px;height:52px;line-height:52px;'
+        f'background:#191D20;border:1px solid #80DDB7;border-radius:10px;'
+        f'font-family:\'IBM Plex Mono\',Consolas,monospace;font-size:24px;font-weight:700;'
+        f'color:#B9F4D5;text-align:center;">{ch}</div></td>'
+        for ch in code
+    )
+    html_body = f"""<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:0;background:#090B0C;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#F4F5F2;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#090B0C;padding:36px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#111416;border:1px solid #303735;border-radius:18px;overflow:hidden;">
+          <tr>
+            <td style="padding:24px 28px;border-bottom:1px solid #303735;background:#0D1012;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td>
+                    <div style="font-size:16px;font-weight:800;letter-spacing:0.08em;color:#F4F5F2;">CAMPUS CLOUD</div>
+                    <div style="font-family:Consolas,monospace;font-size:10px;letter-spacing:0.18em;color:#80DDB7;margin-top:3px;">ONLINE ECOSYSTEM · CLOUD AUTH</div>
+                  </td>
+                  <td align="right">
+                    <span style="display:inline-block;padding:5px 10px;border-radius:999px;background:#162922;border:1px solid #80DDB7;font-family:Consolas,monospace;font-size:10px;color:#B9F4D5;">10 MIN EXPIRY</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:30px 28px;">
+              <div style="font-size:20px;font-weight:700;color:#F4F5F2;margin-bottom:8px;">Verify your sign-in</div>
+              <div style="font-size:13px;line-height:1.6;color:#A4AAA7;margin-bottom:24px;">
+                Enter the 6-digit verification code below to unlock your <strong style="color:#F4F5F2;">CAMPUS CLOUD</strong> workspace, Studio files, and connected GitHub &amp; Vercel integrations.
+              </div>
+              <table role="presentation" cellspacing="0" cellpadding="0" align="center" style="margin:0 auto 24px auto;">
+                <tr>{digit_cells}</tr>
+              </table>
+              <div style="padding:14px 16px;border-radius:12px;background:#191D20;border:1px solid #303735;font-size:12px;line-height:1.5;color:#A4AAA7;">
+                <span style="color:#B9F4D5;font-weight:600;">Security note:</span> Never share this code with anyone. If you did not request access for <span style="color:#F4F5F2;font-family:Consolas,monospace;">{email}</span>, you can safely ignore this email.
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 28px;border-top:1px solid #303735;background:#0D1012;font-family:Consolas,monospace;font-size:11px;color:#727B77;text-align:center;">
+              YOUR PC. YOUR CLOUD. YOUR INFRASTRUCTURE.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+    msg.add_alternative(html_body, subtype="html")
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+        server.starttls()
+        if settings.smtp_user and settings.smtp_password:
+            server.login(settings.smtp_user, settings.smtp_password)
+        server.send_message(msg)
+    return True
+
+
 class CreateWebProjectRequest(BaseModel):
     name: str = Field(min_length=2, max_length=64)
     description: str | None = Field(default=None, max_length=300)
@@ -182,6 +338,158 @@ def login_web_user(
     record_audit(db, action="web.auth.login", actor=user.username, target_type="user", target_id=user.id, client_ip=client_ip)
     response.set_cookie(key="campuscloud_session", value=token, httponly=True, samesite="lax")
     return {"token": token, "username": user.username, "expires_at": expires_at.isoformat()}
+
+
+@router.get("/auth/config")
+def web_auth_config() -> dict:
+    settings = get_settings()
+    return {
+        "google_enabled": bool(settings.google_client_id),
+        "google_client_id": settings.google_client_id,
+        "smtp_enabled": bool(settings.smtp_host),
+    }
+
+
+@router.post("/auth/otp/request")
+def request_email_otp(
+    payload: OtpRequestPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict:
+    email = _normalize_email(payload.email)
+    code = f"{secrets.randbelow(900000) + 100000}"
+    otp_row = EmailOtpCode(
+        email=email,
+        code_hash=_otp_hash(email, code),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+    )
+    db.add(otp_row)
+    db.commit()
+
+    sent_smtp = False
+    if get_settings().smtp_host:
+        try:
+            sent_smtp = _send_otp_email(email, code)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"code": "SMTP_FAILED", "message": f"Failed to send OTP email: {exc}"},
+            ) from exc
+
+    client_host = request.client.host if request.client else "127.0.0.1"
+    is_local = client_host in ("127.0.0.1", "::1", "localhost", "testclient")
+    if not sent_smtp and not is_local:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "EMAIL_NOT_CONFIGURED",
+                "message": "Email OTP delivery requires CAMPUSCLOUD_SMTP_HOST to be configured on the server.",
+            },
+        )
+
+    out: dict = {
+        "sent": True,
+        "email": email,
+        "delivery": "smtp" if sent_smtp else "local_dev",
+    }
+    if not sent_smtp and is_local:
+        out["dev_otp"] = code
+    return out
+
+
+@router.post("/auth/otp/verify")
+def verify_email_otp(
+    payload: OtpVerifyPayload,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict:
+    email = _normalize_email(payload.email)
+    otp_row = db.scalar(
+        select(EmailOtpCode)
+        .where(EmailOtpCode.email == email, EmailOtpCode.consumed.is_(False))
+        .order_by(desc(EmailOtpCode.created_at))
+    )
+    now = datetime.now(timezone.utc)
+    if not otp_row:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "OTP_INVALID", "message": "Invalid or expired OTP code."},
+        )
+    exp = otp_row.expires_at if otp_row.expires_at.tzinfo else otp_row.expires_at.replace(tzinfo=timezone.utc)
+    if exp < now or otp_row.code_hash != _otp_hash(email, payload.code.strip()):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "OTP_INVALID", "message": "Invalid or expired OTP code."},
+        )
+
+    otp_row.consumed = True
+    db.commit()
+
+    user, acct = _find_or_create_web_account(db, email=email, provider="email_otp")
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    token, expires_at = create_session(db, user, client_ip=client_ip)
+    record_audit(db, action="web.auth.otp", actor=acct.email, target_type="user", target_id=user.id, client_ip=client_ip)
+    response.set_cookie(key="campuscloud_session", value=token, httponly=True, samesite="lax")
+    return {
+        "token": token,
+        "username": acct.display_name or acct.email,
+        "email": acct.email,
+        "expires_at": expires_at.isoformat(),
+    }
+
+
+@router.post("/auth/google")
+def google_sign_in(
+    payload: GoogleAuthPayload,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict:
+    settings = get_settings()
+    if not settings.google_client_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "GOOGLE_NOT_CONFIGURED",
+                "message": "Set CAMPUSCLOUD_GOOGLE_CLIENT_ID to enable One-Click Google Sign-In.",
+            },
+        )
+    qs = urllib.parse.urlencode({"id_token": payload.id_token})
+    req = urllib.request.Request(f"https://oauth2.googleapis.com/tokeninfo?{qs}", method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "GOOGLE_TOKEN_INVALID", "message": "Invalid Google ID token."},
+        ) from exc
+
+    if info.get("aud") != settings.google_client_id or str(info.get("email_verified")).lower() != "true":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "GOOGLE_TOKEN_UNVERIFIED", "message": "Google account could not be verified."},
+        )
+
+    email = _normalize_email(str(info.get("email", "")))
+    user, acct = _find_or_create_web_account(
+        db,
+        email=email,
+        provider="google",
+        display_name=info.get("name"),
+        avatar_url=info.get("picture"),
+    )
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    token, expires_at = create_session(db, user, client_ip=client_ip)
+    record_audit(db, action="web.auth.google", actor=acct.email, target_type="user", target_id=user.id, client_ip=client_ip)
+    response.set_cookie(key="campuscloud_session", value=token, httponly=True, samesite="lax")
+    return {
+        "token": token,
+        "username": acct.display_name or acct.email,
+        "email": acct.email,
+        "expires_at": expires_at.isoformat(),
+    }
 
 
 # --- Web Projects & Templates ---
@@ -497,6 +805,12 @@ def _get_integration(db: Session, user: User, provider: str) -> UserIntegration:
     return row
 
 
+def _mask_token(raw: str) -> str:
+    if len(raw) <= 8:
+        return "•" * len(raw)
+    return f"{raw[:4]}{'•' * min(16, len(raw) - 8)}{raw[-4:]}"
+
+
 @router.get("/integrations")
 def list_integrations(
     db: Session = Depends(get_db),
@@ -504,16 +818,37 @@ def list_integrations(
 ) -> dict:
     rows = db.scalars(select(UserIntegration).where(UserIntegration.user_id == current_user.id)).all()
     by_p = {r.provider: r for r in rows}
+
+    def _info(provider: str) -> dict:
+        row = by_p.get(provider)
+        if not row:
+            return {"connected": False, "account_label": None, "masked_token": None}
+        try:
+            masked = _mask_token(decrypt_secret(row.token_encrypted))
+        except Exception:
+            masked = "••••••••••••"
+        return {
+            "connected": True,
+            "account_label": row.account_label,
+            "masked_token": masked,
+        }
+
     return {
-        "github": {
-            "connected": "github" in by_p,
-            "account_label": by_p["github"].account_label if "github" in by_p else None,
-        },
-        "vercel": {
-            "connected": "vercel" in by_p,
-            "account_label": by_p["vercel"].account_label if "vercel" in by_p else None,
-        },
+        "github": _info("github"),
+        "vercel": _info("vercel"),
     }
+
+
+@router.get("/integrations/{provider}/reveal")
+def reveal_integration_token(
+    provider: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    if provider not in ("github", "vercel"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported provider.")
+    row = _get_integration(db, current_user, provider)
+    return {"provider": provider, "token": decrypt_secret(row.token_encrypted)}
 
 
 @router.post("/integrations/connect")
@@ -655,6 +990,53 @@ def web_github_push(
         return {"output": out}
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={"code": "GIT_PUSH_FAILED", "message": str(exc)}) from exc
+
+
+class GitRemoteRequest(BaseModel):
+    repo: str = Field(min_length=3, max_length=255)
+
+
+class GitBranchRequest(BaseModel):
+    branch: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/projects/{project_id}/git/remote")
+def web_github_set_remote(
+    project_id: str,
+    payload: GitRemoteRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    proj = _get_owned_project(db, project_id, current_user)
+    try:
+        full_name, remote_url = gh_svc.set_git_remote(Path(proj.workspace_path), payload.repo)
+        proj.repo_full_name = full_name
+        proj.source_type = "github"
+        db.commit()
+        db.refresh(proj)
+        return {"repo_full_name": full_name, "remote_url": remote_url, "branch": proj.branch or "main"}
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={"code": "GIT_REMOTE_FAILED", "message": str(exc)}) from exc
+
+
+@router.post("/projects/{project_id}/git/branch")
+def web_github_create_branch(
+    project_id: str,
+    payload: GitBranchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    proj = _get_owned_project(db, project_id, current_user)
+    integ = _get_integration(db, current_user, "github")
+    token = decrypt_secret(integ.token_encrypted)
+    try:
+        branch = gh_svc.create_branch(token, Path(proj.workspace_path), payload.branch, push=True)
+        proj.branch = branch
+        db.commit()
+        db.refresh(proj)
+        return {"branch": branch, "repo_full_name": proj.repo_full_name}
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={"code": "GIT_BRANCH_FAILED", "message": str(exc)}) from exc
 
 
 # --- External Deployment (Vercel DeploymentProvider) ---

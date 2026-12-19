@@ -95,9 +95,7 @@ export default function App() {
 
       {/* Documentation Portal */}
       <Route path="/docs" element={<DocsLayout />} />
-      <Route path="/docs/getting-started" element={<DocsLayout />} />
-      <Route path="/docs/desktop" element={<DocsLayout />} />
-      <Route path="/docs/online" element={<DocsLayout />} />
+      <Route path="/docs/*" element={<DocsLayout />} />
 
       {/* Desktop Edition */}
       <Route path="/desktop/app" element={<DesktopShell />} />

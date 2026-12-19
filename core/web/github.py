@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 import shutil
+import stat
 import subprocess
+import time
 from pathlib import Path
 
 import httpx
@@ -94,12 +97,42 @@ def _auth_header_arg(token: str) -> str:
     return f"AUTHORIZATION: basic {basic}"
 
 
+def _safe_rmtree(path: Path) -> None:
+    """Remove a directory on Windows, clearing read-only .git pack attributes."""
+    def _on_exc(func, p, _exc):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+
+    last_err: OSError | None = None
+    for attempt in range(4):
+        try:
+            shutil.rmtree(path, onexc=_on_exc)
+            if not path.exists():
+                return
+        except OSError as exc:
+            last_err = exc
+        time.sleep(0.4 * (attempt + 1))
+
+    if path.exists():
+        # Try moving the locked folder aside so a fresh clone can proceed cleanly
+        stale = path.with_name(f"{path.name}.stale.{int(time.time())}")
+        try:
+            path.rename(stale)
+        except OSError as exc:
+            raise RuntimeError(
+                f"Workspace '{path.name}' is currently locked by another Git process. Wait a few seconds and click Import again."
+            ) from (last_err or exc)
+
+
 def clone_github_repo(token: str, clone_url: str, branch: str, dest_dir: Path) -> None:
     git_bin = shutil.which("git")
     if not git_bin:
         raise RuntimeError("Git CLI is not installed.")
     if dest_dir.exists():
-        shutil.rmtree(dest_dir)
+        _safe_rmtree(dest_dir)
     proc = subprocess.run(
         [
             git_bin,
@@ -115,11 +148,60 @@ def clone_github_repo(token: str, clone_url: str, branch: str, dest_dir: Path) -
         ],
         capture_output=True,
         text=True,
-        timeout=90,
+        timeout=180,
         shell=False,
     )
     if proc.returncode != 0:
         raise RuntimeError("GitHub clone failed (check branch name and repository permissions).")
+
+
+def set_git_remote(workspace: Path, repo_input: str) -> tuple[str, str]:
+    """Attach or update the origin remote for a workspace. Returns (full_name, remote_url)."""
+    git_bin = shutil.which("git")
+    if not git_bin:
+        raise RuntimeError("Git CLI is not installed.")
+    full_name = _extract_owner_repo(repo_input)
+    if not full_name:
+        raise ValueError("Enter a valid GitHub repository URL or owner/repo slug.")
+    remote_url = f"https://github.com/{full_name}.git"
+    if not (workspace / ".git").exists():
+        subprocess.run([git_bin, "init", "-b", "main"], cwd=str(workspace), check=True, capture_output=True, text=True, shell=False)
+    check = subprocess.run([git_bin, "remote", "get-url", "origin"], cwd=str(workspace), capture_output=True, text=True, shell=False)
+    if check.returncode == 0:
+        subprocess.run([git_bin, "remote", "set-url", "origin", remote_url], cwd=str(workspace), check=True, capture_output=True, text=True, shell=False)
+    else:
+        subprocess.run([git_bin, "remote", "add", "origin", remote_url], cwd=str(workspace), check=True, capture_output=True, text=True, shell=False)
+    return full_name, remote_url
+
+
+def create_branch(token: str, workspace: Path, branch_name: str, push: bool = True) -> str:
+    """Create and check out a new branch, optionally pushing it to origin."""
+    git_bin = shutil.which("git")
+    if not git_bin:
+        raise RuntimeError("Git CLI is not installed.")
+    if not (workspace / ".git").exists():
+        raise ValueError("Project is not connected to a Git repository. Use 'Change Repo' first.")
+    clean = branch_name.strip()
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$", clean) or ".." in clean:
+        raise ValueError("Invalid branch name. Use letters, numbers, '-', '_', '.', or '/'.")
+    proc = subprocess.run([git_bin, "checkout", "-b", clean], cwd=str(workspace), capture_output=True, text=True, shell=False)
+    if proc.returncode != 0:
+        # Branch may already exist locally — switch to it
+        sw = subprocess.run([git_bin, "checkout", clean], cwd=str(workspace), capture_output=True, text=True, shell=False)
+        if sw.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or f"Failed to create branch '{clean}'.")
+    if push:
+        push_proc = subprocess.run(
+            [git_bin, "-c", f"http.extraheader={_auth_header_arg(token)}", "push", "-u", "origin", clean],
+            cwd=str(workspace),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            shell=False,
+        )
+        if push_proc.returncode != 0:
+            raise RuntimeError(push_proc.stderr.strip() or f"Branch '{clean}' created locally, but push to origin failed.")
+    return clean
 
 
 def commit_and_push(token: str, workspace: Path, username: str, message: str) -> str:
@@ -127,7 +209,7 @@ def commit_and_push(token: str, workspace: Path, username: str, message: str) ->
     if not git_bin:
         raise RuntimeError("Git CLI is not installed.")
     if not (workspace / ".git").exists():
-        raise ValueError("Project is not connected to a Git repository.")
+        raise ValueError("Project is not connected to a Git repository. Use 'Change Repo' first.")
 
     subprocess.run([git_bin, "config", "user.name", username], cwd=str(workspace), check=True, shell=False)
     subprocess.run([git_bin, "config", "user.email", f"{username}@users.noreply.github.com"], cwd=str(workspace), check=True, shell=False)
@@ -138,7 +220,7 @@ def commit_and_push(token: str, workspace: Path, username: str, message: str) ->
         subprocess.run([git_bin, "commit", "-m", message.strip()], cwd=str(workspace), check=True, capture_output=True, text=True, shell=False)
 
     push_proc = subprocess.run(
-        [git_bin, "-c", f"http.extraheader={_auth_header_arg(token)}", "push"],
+        [git_bin, "-c", f"http.extraheader={_auth_header_arg(token)}", "push", "-u", "origin", "HEAD"],
         cwd=str(workspace),
         capture_output=True,
         text=True,
@@ -146,6 +228,6 @@ def commit_and_push(token: str, workspace: Path, username: str, message: str) ->
         shell=False,
     )
     if push_proc.returncode != 0:
-        raise RuntimeError("Git push failed (verify write access to this repository).")
+        raise RuntimeError(push_proc.stderr.strip() or "Git push failed (verify write access to this repository).")
     return "Committed and pushed to GitHub."
 

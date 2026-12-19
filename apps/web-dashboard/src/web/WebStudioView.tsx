@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ExternalLink, Eye, Loader2, Play, RefreshCw, Rocket, Save, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, GitBranch, Loader2, Play, RefreshCw, Rocket, Save, Upload, X } from "lucide-react";
 import { FileExplorer } from "../studio/components/FileExplorer";
 import type { StudioTreeNode } from "../studio/services/studioApi";
 import { webApi, type WebProjectItem } from "./services/webApi";
@@ -87,8 +87,19 @@ export function WebStudioView({
   const [deployLogs, setDeployLogs] = useState<string[]>([]);
   const [logsOpen, setLogsOpen] = useState(false);
   const [publicUrl, setPublicUrl] = useState<string | null>(project.production_url);
+  const [repoName, setRepoName] = useState<string | null>(project.repo_full_name);
+  const [branchName, setBranchName] = useState<string>(project.branch ?? "main");
+  const [ghMenuOpen, setGhMenuOpen] = useState(false);
+  const [ghModal, setGhModal] = useState<"push" | "change_repo" | "new_branch" | null>(null);
+  const [ghInput, setGhInput] = useState("");
+  const [ghBusy, setGhBusy] = useState(false);
   const autosaveTimerRef = useRef<number | null>(null);
   const pollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setRepoName(project.repo_full_name);
+    setBranchName(project.branch ?? "main");
+  }, [project.id, project.repo_full_name, project.branch]);
 
   useEffect(() => {
     return () => {
@@ -240,6 +251,35 @@ export function WebStudioView({
     }
   }, [project.id, project.name, previewOpen, tabs, tree]);
 
+  const handleGhSubmit = useCallback(async () => {
+    const val = ghInput.trim();
+    if (!val || !ghModal) return;
+    setGhBusy(true);
+    setDeployError(null);
+    try {
+      if (ghModal === "push") {
+        if (activeTab?.dirty) await saveTab(activeTab);
+        const res = await webApi.githubPush(project.id, val);
+        setDeployMsg(`${res.output} (${repoName ?? "origin"} @ ${branchName})`);
+      } else if (ghModal === "change_repo") {
+        const res = await webApi.githubSetRemote(project.id, val);
+        setRepoName(res.repo_full_name);
+        setBranchName(res.branch);
+        setDeployMsg(`Connected repo changed to ${res.repo_full_name}`);
+      } else if (ghModal === "new_branch") {
+        const res = await webApi.githubCreateBranch(project.id, val);
+        setBranchName(res.branch);
+        setDeployMsg(`Created & pushed branch '${res.branch}' in ${res.repo_full_name ?? repoName ?? "repo"}`);
+      }
+      setGhInput("");
+      setGhModal(null);
+    } catch (err) {
+      setDeployError(err instanceof Error ? err.message : "GitHub action failed.");
+    } finally {
+      setGhBusy(false);
+    }
+  }, [ghInput, ghModal, activeTab, saveTab, project.id, repoName, branchName]);
+
   const handleRun = useCallback(async () => {
     if (activeTab?.dirty) {
       await saveTab(activeTab);
@@ -326,15 +366,15 @@ export function WebStudioView({
   }, [refreshPreview]);
 
   return (
-    <div className="h-[calc(100vh-3.5rem)] -mx-6 -my-6 flex flex-col bg-[#070709] text-[#F5F3EE] overflow-hidden">
+    <div className="h-full w-full flex flex-col bg-[#090B0C] text-[#F4F5F2] overflow-hidden">
       {/* Web Studio Top Bar */}
-      <div className="h-10 px-4 border-b border-white/[0.08] bg-[#0D0D10] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3">
-          <button onClick={onBack} className="text-xs text-[#B8B2A6] hover:text-[#F5F3EE] cursor-pointer">
+      <div className="h-11 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <button onClick={onBack} className="text-xs text-[#A4AAA7] hover:text-[#F4F5F2] transition-colors cursor-pointer shrink-0">
             ← Projects
           </button>
-          <span className="font-display text-xs font-semibold text-[#F5F3EE]">{project.name}</span>
-          <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-white/5 text-[#34D399]">
+          <span className="font-display text-xs font-semibold text-[#F4F5F2] truncate">{project.name}</span>
+          <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#162922] border border-[#80DDB7]/25 text-[#B9F4D5] shrink-0">
             {project.framework}
           </span>
         </div>
@@ -356,6 +396,73 @@ export function WebStudioView({
               <Save className="w-3 h-3" /> Save
             </button>
           )}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setGhMenuOpen((v) => !v)}
+              className="h-7 px-2.5 rounded border border-[#303735] bg-[#191D20] text-[#F4F5F2] hover:border-[#B9F4D5] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <GitBranch className="w-3 h-3 text-[#80DDB7]" />
+              <span>GitHub Actions</span>
+              <ChevronDown className="w-3 h-3 text-[#A4AAA7]" />
+            </button>
+
+            {ghMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-64 rounded-xl border border-[#303735] bg-[#111416] shadow-2xl z-50 overflow-hidden text-xs font-sans">
+                <div className="px-3 py-2.5 border-b border-[#303735] bg-[#090B0C]">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#727B77]">
+                    Current Repository
+                  </div>
+                  <div className="font-mono text-[11px] text-[#B9F4D5] truncate mt-0.5">
+                    {repoName ? `${repoName} (${branchName})` : "Not linked to GitHub"}
+                  </div>
+                </div>
+                <div className="p-1.5 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGhMenuOpen(false);
+                      setGhInput("");
+                      setGhModal("push");
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-[#F4F5F2] hover:bg-[#191D20] flex items-center gap-2 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#B9F4D5] shrink-0" />
+                    <span className="truncate">
+                      Push to {repoName ? repoName.split("/").pop() : "repo"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGhMenuOpen(false);
+                      setGhInput(repoName ?? "");
+                      setGhModal("change_repo");
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-[#F4F5F2] hover:bg-[#191D20] flex items-center gap-2 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[#80DDB7] shrink-0" />
+                    <span>Change Repo to Push</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGhMenuOpen(false);
+                      setGhInput("");
+                      setGhModal("new_branch");
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-[#F4F5F2] hover:bg-[#191D20] flex items-center gap-2 cursor-pointer"
+                  >
+                    <GitBranch className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                    <span className="truncate">
+                      New Branch in {repoName ? repoName.split("/").pop() : "repo"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <button
             onClick={handleRun}
             className="h-7 px-2.5 rounded bg-[#34D399]/15 border border-[#34D399]/40 text-[#34D399] hover:bg-[#34D399]/25 inline-flex items-center gap-1 cursor-pointer"
@@ -383,7 +490,52 @@ export function WebStudioView({
         </div>
       </div>
 
-        {(deployMsg || deployError || publicUrl || deployLogs.length > 0) && (
+      {ghModal && (
+        <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2 shrink-0">
+          <span className="text-xs font-mono text-[#B9F4D5]">
+            {ghModal === "push"
+              ? `Push to ${repoName ?? "repo"} (${branchName}):`
+              : ghModal === "change_repo"
+                ? "Change GitHub Repo:"
+                : `New Branch in ${repoName ?? "repo"}:`}
+          </span>
+          <input
+            value={ghInput}
+            onChange={(e) => setGhInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleGhSubmit();
+              if (e.key === "Escape") setGhModal(null);
+            }}
+            autoFocus
+            placeholder={
+              ghModal === "push"
+                ? "Commit message..."
+                : ghModal === "change_repo"
+                  ? "https://github.com/owner/repo or owner/repo"
+                  : "feature/my-branch"
+            }
+            className="flex-1 min-w-[220px] h-8 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
+          />
+          <button
+            type="button"
+            disabled={ghBusy || !ghInput.trim()}
+            onClick={handleGhSubmit}
+            className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            {ghBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {ghModal === "push" ? "Commit & Push" : ghModal === "change_repo" ? "Save Repo" : "Create & Push"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setGhModal(null)}
+            className="h-8 px-2.5 rounded-lg border border-[#303735] text-xs text-[#A4AAA7] hover:text-white cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {(deployMsg || deployError || publicUrl || deployLogs.length > 0) && (
         <div
           className={`px-4 py-1.5 border-b text-[11px] font-mono flex flex-wrap items-center justify-between gap-2 shrink-0 ${
             deployError

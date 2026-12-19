@@ -56,6 +56,28 @@ export const webApi = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
+  authConfig: () =>
+    webFetch<{ google_enabled: boolean; google_client_id: string | null; smtp_enabled: boolean }>(
+      "/api/v1/web/auth/config"
+    ),
+  requestOtp: (email: string) =>
+    webFetch<{ sent: boolean; email: string; delivery: "smtp" | "local_dev"; dev_otp?: string }>(
+      "/api/v1/web/auth/otp/request",
+      {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }
+    ),
+  verifyOtp: (email: string, code: string) =>
+    webFetch<{ token: string; username: string; email: string }>("/api/v1/web/auth/otp/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
+    }),
+  googleSignIn: (id_token: string) =>
+    webFetch<{ token: string; username: string; email: string }>("/api/v1/web/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ id_token }),
+    }),
   templates: async () =>
     isBrowserWebMode()
       ? browserWebStore.templates()
@@ -131,9 +153,13 @@ export const webApi = {
     isBrowserWebMode()
       ? browserWebStore.integrations()
       : webFetch<{
-          github: { connected: boolean; account_label: string | null };
-          vercel: { connected: boolean; account_label: string | null };
+          github: { connected: boolean; account_label: string | null; masked_token?: string | null };
+          vercel: { connected: boolean; account_label: string | null; masked_token?: string | null };
         }>("/api/v1/web/integrations"),
+  revealIntegrationToken: async (provider: "github" | "vercel") =>
+    isBrowserWebMode()
+      ? { provider, token: browserWebStore.integrations()[provider].token ?? "" }
+      : webFetch<{ provider: string; token: string }>(`/api/v1/web/integrations/${provider}/reveal`),
   connectIntegration: async (provider: "github" | "vercel", token: string) =>
     isBrowserWebMode()
       ? browserWebStore.connectIntegration(provider, token)
@@ -173,6 +199,24 @@ export const webApi = {
       method: "POST",
       body: JSON.stringify({ message }),
     });
+  },
+  githubSetRemote: async (projectId: string, repo: string) => {
+    if (isBrowserWebMode()) {
+      throw new Error("Changing Git remote requires the local Core Agent backend.");
+    }
+    return webFetch<{ repo_full_name: string; remote_url: string; branch: string }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/git/remote`,
+      { method: "POST", body: JSON.stringify({ repo }) }
+    );
+  },
+  githubCreateBranch: async (projectId: string, branch: string) => {
+    if (isBrowserWebMode()) {
+      throw new Error("Creating branches requires the local Core Agent backend.");
+    }
+    return webFetch<{ branch: string; repo_full_name: string | null }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/git/branch`,
+      { method: "POST", body: JSON.stringify({ branch }) }
+    );
   },
   deploy: async (projectId: string, target: "production" | "preview" = "production") => {
     if (isBrowserWebMode()) {

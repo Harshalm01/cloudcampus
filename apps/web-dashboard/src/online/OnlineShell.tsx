@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AuthGate } from "../components/AuthGate";
+import { WebAuthGate } from "../web/WebAuthGate";
 import { api, setStoredToken } from "../lib/api";
 import type { AuthStatus } from "../types/system";
 import type { WebSection } from "../web/WebModeShell";
@@ -76,8 +76,7 @@ export function OnlineShell() {
 
   if (!authStatus.authenticated) {
     return (
-      <AuthGate
-        initialized={authStatus.initialized}
+      <WebAuthGate
         onAuthenticated={(username) =>
           setAuthStatus({ initialized: true, authenticated: true, username })
         }

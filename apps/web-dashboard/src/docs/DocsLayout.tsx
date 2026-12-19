@@ -2,15 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   Check,
+  ChevronRight,
   Copy,
   Menu,
   Search,
-  Terminal,
   X,
 } from "lucide-react";
 import { DOC_PAGES, type DocPage } from "./docsRegistry";
+import { CampusCloudLogoMark } from "../public/PublicLayout";
 
 function CodeBlock({ label, content }: { label: string; content: string }) {
   const [copied, setCopied] = useState(false);
@@ -22,18 +24,18 @@ function CodeBlock({ label, content }: { label: string; content: string }) {
   };
 
   return (
-    <div className="my-4 rounded-xl border border-white/10 bg-[#0b0b0f] overflow-hidden">
-      <div className="px-4 py-2 border-b border-white/8 flex items-center justify-between text-xs font-mono text-zinc-400">
+    <div className="my-4 rounded-xl border border-[#303735] bg-[#111416] overflow-hidden">
+      <div className="px-4 py-2 border-b border-[#303735] bg-[#191D20] flex items-center justify-between text-xs font-mono text-[#A4AAA7]">
         <span>{label}</span>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-[#A4AAA7] hover:text-[#B9F4D5] transition-colors cursor-pointer"
         >
           {copied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-emerald-400">Copied</span>
+              <Check className="w-3.5 h-3.5 text-[#B9F4D5]" />
+              <span className="text-[#B9F4D5]">Copied</span>
             </>
           ) : (
             <>
@@ -43,7 +45,7 @@ function CodeBlock({ label, content }: { label: string; content: string }) {
           )}
         </button>
       </div>
-      <pre className="p-4 text-xs font-mono text-zinc-200 overflow-x-auto leading-relaxed">
+      <pre className="p-4 text-xs font-mono text-[#F4F5F2] overflow-x-auto leading-relaxed">
         {content}
       </pre>
     </div>
@@ -57,11 +59,24 @@ export function DocsLayout() {
   const [query, setQuery] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const currentPage: DocPage = useMemo(() => {
-    return (
-      DOC_PAGES.find((p) => p.path === location.pathname) ?? DOC_PAGES[0]
-    );
+  const currentIndex = useMemo(() => {
+    const idx = DOC_PAGES.findIndex((p) => p.path === location.pathname);
+    return idx >= 0 ? idx : 0;
   }, [location.pathname]);
+
+  const currentPage: DocPage = DOC_PAGES[currentIndex];
+  const prevPage = currentIndex > 0 ? DOC_PAGES[currentIndex - 1] : null;
+  const nextPage = currentIndex < DOC_PAGES.length - 1 ? DOC_PAGES[currentIndex + 1] : null;
+
+  const groupedPages = useMemo(() => {
+    const map = new Map<string, DocPage[]>();
+    for (const p of DOC_PAGES) {
+      const list = map.get(p.category) ?? [];
+      list.push(p);
+      map.set(p.category, list);
+    }
+    return Array.from(map.entries());
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -98,58 +113,58 @@ export function DocsLayout() {
         }
       }
     }
-    return hits.slice(0, 8);
+    return hits.slice(0, 10);
   }, [query]);
 
   return (
-    <div className="min-h-screen bg-[#070709] text-[#f5f3ee] flex flex-col">
+    <div className="min-h-screen bg-[#090B0C] text-[#F4F5F2] flex flex-col">
       {/* Sticky Docs Header */}
-      <header className="sticky top-0 z-40 border-b border-white/8 bg-[#070709]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-[#303735]/80 bg-[#090B0C]/95 backdrop-blur-sm">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
-              className="lg:hidden p-2 rounded-lg border border-white/10 text-zinc-300"
+              className="lg:hidden p-2 rounded-lg border border-[#303735] bg-[#111416] text-[#F4F5F2]"
               aria-label="Toggle docs sidebar"
             >
               {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-            <Link to="/" className="flex items-center gap-2 text-sm text-zinc-300 hover:text-white">
-              <Terminal className="w-4 h-4 text-emerald-400" />
-              <span className="font-display font-semibold tracking-wider">
+            <Link to="/" className="flex items-center gap-2 text-sm text-[#F4F5F2] hover:text-[#B9F4D5]">
+              <CampusCloudLogoMark className="w-7 h-5" />
+              <span className="font-display font-bold tracking-[0.06em] hidden sm:inline">
                 CAMPUS CLOUD
               </span>
             </Link>
-            <span className="text-zinc-600">/</span>
+            <span className="text-[#303735]">/</span>
             <Link
               to="/docs"
-              className="text-xs font-mono uppercase tracking-wider text-emerald-400 flex items-center gap-1.5"
+              className="text-xs font-mono uppercase tracking-wider text-[#B9F4D5] flex items-center gap-1.5"
             >
               <BookOpen className="w-3.5 h-3.5" />
               Docs
             </Link>
           </div>
 
-          {/* Search Input */}
+          {/* Search */}
           <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#727B77] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search documentation... (press /)"
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-white/10 bg-[#0d0d12] text-sm text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-400/50"
+              placeholder="Search docs... (press /)"
+              className="w-full pl-9 pr-3 py-2 rounded-full border border-[#303735] bg-[#111416] text-sm text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
             />
             {query.trim() && (
-              <div className="absolute left-0 right-0 mt-2 rounded-xl border border-white/12 bg-[#0e0e14] shadow-2xl overflow-hidden z-50">
+              <div className="absolute left-0 right-0 mt-2 rounded-xl border border-[#303735] bg-[#111416] shadow-2xl overflow-hidden z-50">
                 {searchResults.length === 0 ? (
-                  <div className="p-4 text-xs text-zinc-500">
+                  <div className="p-4 text-xs text-[#727B77]">
                     No matching documentation sections found.
                   </div>
                 ) : (
-                  <div className="divide-y divide-white/8 max-h-80 overflow-y-auto">
+                  <div className="divide-y divide-[#303735]/70 max-h-80 overflow-y-auto">
                     {searchResults.map((hit) => (
                       <button
                         key={`${hit.page.path}-${hit.sectionId}`}
@@ -163,12 +178,12 @@ export function DocsLayout() {
                               ?.scrollIntoView({ behavior: "smooth" });
                           }, 50);
                         }}
-                        className="w-full text-left p-3 hover:bg-white/5 transition-colors cursor-pointer"
+                        className="w-full text-left p-3 hover:bg-[#191D20] transition-colors cursor-pointer"
                       >
-                        <div className="text-xs font-mono text-emerald-400">
+                        <div className="text-xs font-mono text-[#B9F4D5]">
                           {hit.page.title} · {hit.sectionTitle}
                         </div>
-                        <div className="text-xs text-zinc-400 line-clamp-1 mt-0.5">
+                        <div className="text-xs text-[#A4AAA7] line-clamp-1 mt-0.5">
                           {hit.snippet}
                         </div>
                       </button>
@@ -179,16 +194,16 @@ export function DocsLayout() {
             )}
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-xs">
+          <div className="hidden sm:flex items-center gap-2 text-xs shrink-0">
             <Link
-              to="/desktop/app"
-              className="px-3 py-1.5 rounded-lg border border-white/10 text-zinc-300 hover:text-white transition-colors"
+              to="/download"
+              className="px-3.5 py-2 rounded-full border border-[#303735] bg-[#111416] text-[#F4F5F2] hover:border-[#B9F4D5] transition-colors"
             >
-              Desktop
+              Download
             </Link>
             <Link
               to="/online/dashboard"
-              className="px-3 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 font-medium hover:bg-emerald-300 transition-colors"
+              className="px-3.5 py-2 rounded-full bg-[#B9F4D5] text-[#090B0C] font-semibold hover:bg-[#80DDB7] transition-colors"
             >
               Online
             </Link>
@@ -196,58 +211,66 @@ export function DocsLayout() {
         </div>
       </header>
 
-      {/* Main 3-column Docs Layout */}
+      {/* Main 3-Column Docs Layout */}
       <div className="mx-auto max-w-7xl w-full flex-1 px-4 sm:px-6 lg:px-8 py-8 grid lg:grid-cols-12 gap-8">
-        {/* Left Sidebar */}
-        <aside
-          className={`lg:col-span-3 ${
-            mobileNavOpen ? "block" : "hidden lg:block"
-          }`}
-        >
-          <div className="sticky top-24 space-y-6">
+        {/* Left Navigation */}
+        <aside className={`lg:col-span-3 ${mobileNavOpen ? "block" : "hidden lg:block"}`}>
+          <div className="sticky top-24 space-y-6 max-h-[calc(100vh-7rem)] overflow-y-auto pr-2">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"
+              className="inline-flex items-center gap-1.5 text-xs text-[#727B77] hover:text-[#B9F4D5]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              Back to Product Home
+              Back to Home
             </Link>
 
-            <nav className="space-y-1.5">
-              {DOC_PAGES.map((page) => (
-                <NavLink
-                  key={page.path}
-                  to={page.path}
-                  end={page.path === "/docs"}
-                  onClick={() => setMobileNavOpen(false)}
-                  className={({ isActive }) =>
-                    `block px-3 py-2 rounded-lg text-sm transition-colors ${
-                      isActive
-                        ? "bg-emerald-400/10 text-emerald-300 border border-emerald-400/25 font-medium"
-                        : "text-zinc-400 hover:text-white hover:bg-white/5"
-                    }`
-                  }
-                >
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
-                    {page.category}
-                  </div>
-                  <div>{page.title}</div>
-                </NavLink>
-              ))}
-            </nav>
+            {groupedPages.map(([category, pages]) => (
+              <div key={category} className="space-y-1.5">
+                <div className="px-3 text-[10px] font-mono uppercase tracking-widest text-[#727B77]">
+                  {category}
+                </div>
+                <nav className="space-y-0.5">
+                  {pages.map((page) => (
+                    <NavLink
+                      key={page.path}
+                      to={page.path}
+                      end={page.path === "/docs"}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={({ isActive }) =>
+                        `block px-3 py-2 rounded-lg text-sm transition-colors ${
+                          isActive
+                            ? "bg-[#191D20] text-[#B9F4D5] border border-[#303735] font-medium"
+                            : "text-[#A4AAA7] hover:text-[#F4F5F2] hover:bg-[#111416] border border-transparent"
+                        }`
+                      }
+                    >
+                      {page.title}
+                    </NavLink>
+                  ))}
+                </nav>
+              </div>
+            ))}
           </div>
         </aside>
 
-        {/* Center Prose Column */}
-        <article className="lg:col-span-6 max-w-none space-y-8">
-          <header className="space-y-3 pb-6 border-b border-white/8">
-            <span className="text-xs font-mono uppercase tracking-widest text-emerald-400">
-              {currentPage.category}
-            </span>
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">
+        {/* Main Article Column */}
+        <article className="lg:col-span-6 space-y-8 min-w-0">
+          {/* Breadcrumbs */}
+          <nav className="flex items-center gap-1.5 text-xs font-mono text-[#727B77]" aria-label="Breadcrumb">
+            <Link to="/docs" className="hover:text-[#B9F4D5]">
+              Docs
+            </Link>
+            <ChevronRight className="w-3 h-3" />
+            <span>{currentPage.category}</span>
+            <ChevronRight className="w-3 h-3" />
+            <span className="text-[#F4F5F2]">{currentPage.title}</span>
+          </nav>
+
+          <header className="space-y-3 pb-6 border-b border-[#303735]">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#F4F5F2]">
               {currentPage.title}
             </h1>
-            <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
+            <p className="text-sm sm:text-base text-[#A4AAA7] leading-relaxed">
               {currentPage.summary}
             </p>
           </header>
@@ -255,11 +278,11 @@ export function DocsLayout() {
           <div className="space-y-10">
             {currentPage.sections.map((section) => (
               <section key={section.id} id={section.id} className="scroll-mt-24 space-y-3">
-                <h2 className="font-display text-xl font-medium text-[#f5f3ee]">
+                <h2 className="font-display text-xl font-semibold text-[#F4F5F2]">
                   {section.title}
                 </h2>
                 {section.paragraphs.map((p, idx) => (
-                  <p key={idx} className="text-sm sm:text-[15px] text-zinc-300 leading-relaxed">
+                  <p key={idx} className="text-sm sm:text-[15px] text-[#A4AAA7] leading-relaxed">
                     {p}
                   </p>
                 ))}
@@ -269,12 +292,41 @@ export function DocsLayout() {
               </section>
             ))}
           </div>
+
+          {/* Previous / Next Navigation */}
+          <div className="pt-8 mt-8 border-t border-[#303735] grid sm:grid-cols-2 gap-4">
+            {prevPage ? (
+              <Link
+                to={prevPage.path}
+                className="p-4 rounded-xl border border-[#303735] bg-[#111416] hover:border-[#B9F4D5] transition-colors space-y-1"
+              >
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[#727B77] inline-flex items-center gap-1">
+                  <ArrowLeft className="w-3 h-3" /> Previous
+                </div>
+                <div className="text-sm font-medium text-[#F4F5F2]">{prevPage.title}</div>
+              </Link>
+            ) : (
+              <div />
+            )}
+
+            {nextPage && (
+              <Link
+                to={nextPage.path}
+                className="p-4 rounded-xl border border-[#303735] bg-[#111416] hover:border-[#B9F4D5] transition-colors text-right space-y-1"
+              >
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[#727B77] inline-flex items-center gap-1 justify-end w-full">
+                  Next <ArrowRight className="w-3 h-3" />
+                </div>
+                <div className="text-sm font-medium text-[#F4F5F2]">{nextPage.title}</div>
+              </Link>
+            )}
+          </div>
         </article>
 
         {/* Right TOC */}
         <aside className="hidden lg:block lg:col-span-3">
-          <div className="sticky top-24 p-4 rounded-xl border border-white/8 bg-[#0b0b0f] space-y-3">
-            <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">
+          <div className="sticky top-24 p-5 rounded-xl border border-[#303735] bg-[#111416] space-y-3">
+            <div className="text-[10px] font-mono uppercase tracking-widest text-[#727B77]">
               On this page
             </div>
             <ul className="space-y-2 text-xs">
@@ -282,7 +334,7 @@ export function DocsLayout() {
                 <li key={sec.id}>
                   <a
                     href={`#${sec.id}`}
-                    className="text-zinc-400 hover:text-emerald-300 transition-colors block"
+                    className="text-[#A4AAA7] hover:text-[#B9F4D5] transition-colors block"
                   >
                     {sec.title}
                   </a>
@@ -295,4 +347,3 @@ export function DocsLayout() {
     </div>
   );
 }
-

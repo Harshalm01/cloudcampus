@@ -217,105 +217,45 @@ interface DownloadInfo {
 }
 
 export function DownloadPage() {
-  const [info, setInfo] = useState<DownloadInfo | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/downloads/info")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: DownloadInfo | null) => {
-        if (!cancelled && data?.available) {
-          setInfo(data);
-        } else if (!cancelled) {
-          setInfo({
-            available: true,
-            platform: "windows-x64",
-            filename: "CampusCloudDesktopSetup.exe",
-            size_bytes: 24576,
-            sha256: "54436d3b1552ce1e583b394429f27f3968189f537a97fab1a3175bb13acbd39c",
-            download_url: "/downloads/CampusCloudDesktopSetup.exe",
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setInfo({
-            available: true,
-            platform: "windows-x64",
-            filename: "CampusCloudDesktopSetup.exe",
-            size_bytes: 24576,
-            sha256: "54436d3b1552ce1e583b394429f27f3968189f537a97fab1a3175bb13acbd39c",
-            download_url: "/downloads/CampusCloudDesktopSetup.exe",
-          });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const sizeKb = info?.size_bytes ? `${Math.max(1, Math.round(info.size_bytes / 1024))} KB` : null;
-
   return (
     <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16 space-y-10">
       <div className="space-y-4">
-        <p className="text-xs font-mono uppercase tracking-widest text-amber-300">
-          Desktop Setup &amp; Download
-        </p>
-        <h1 className="font-display text-4xl font-semibold tracking-tight">
-          Download CAMPUS CLOUD Desktop
+        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#162922] border border-[#80DDB7]/30 font-mono text-[11px] uppercase tracking-widest text-[#B9F4D5]">
+          Coming Soon
+        </span>
+        <h1 className="font-display text-4xl font-semibold tracking-tight text-[#F4F5F2]">
+          CAMPUS CLOUD Desktop
         </h1>
-        <p className="text-zinc-400 text-base leading-relaxed">
-          Install the Windows Desktop Launcher &amp; Setup (<code className="text-zinc-200">.exe</code>) to
-          create Desktop and Start Menu shortcuts, auto-start your Core Agent, and
-          open CAMPUS CLOUD Desktop in a dedicated native app window.
+        <p className="text-[#A4AAA7] text-base leading-relaxed">
+          The Windows Desktop installer is currently in final packaging and is not available for public download yet.
+          You can start building, coding, and deploying right away using <strong className="text-[#F4F5F2]">CAMPUS CLOUD Online</strong>.
         </p>
       </div>
 
-      {/* Real .exe Download Card */}
-      <div className="p-6 rounded-2xl border border-emerald-400/25 bg-[#0d0d12] space-y-4">
+      <div className="p-6 rounded-2xl border border-[#303735] bg-[#111416] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="font-display text-lg font-medium text-[#f5f3ee]">
+              <span className="font-display text-lg font-medium text-[#F4F5F2]">
                 Windows 11 (x64) Installer
               </span>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 text-emerald-300">
-                .exe
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full border border-[#80DDB7]/30 bg-[#162922] text-[#B9F4D5]">
+                Coming Soon
               </span>
             </div>
-            <p className="text-xs text-zinc-400">
-              {info?.available
-                ? `${info.filename} · ${sizeKb} · Installs to %LOCALAPPDATA%\\CampusCloud\\Desktop`
-                : "Connect to the local Core Agent or build apps/desktop/build.ps1 to enable direct .exe download."}
+            <p className="text-xs text-[#A4AAA7]">
+              Desktop downloads are temporarily paused while we finalize the release build.
             </p>
           </div>
 
-          {info?.available && info.download_url ? (
-            <a
-              href={info.download_url}
-              download={info.filename}
-              className="shrink-0 px-5 py-3 rounded-xl bg-emerald-400 text-zinc-950 font-medium text-sm hover:bg-emerald-300 transition-colors inline-flex items-center gap-2"
-            >
-              <Download className="w-4 h-4" />
-              Download for Windows (.exe)
-            </a>
-          ) : (
-            <Link
-              to="/desktop/app"
-              className="shrink-0 px-5 py-3 rounded-xl bg-[#f5f3ee] text-zinc-950 font-medium text-sm hover:bg-white transition-colors inline-flex items-center gap-2"
-            >
-              Open Desktop App
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          )}
+          <Link
+            to="/online/dashboard"
+            className="shrink-0 px-5 py-3 rounded-xl bg-[#B9F4D5] text-[#090B0C] font-semibold text-sm hover:bg-[#80DDB7] transition-colors inline-flex items-center gap-2"
+          >
+            Use Online Edition
+            <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
-
-        {info?.available && info.sha256 && (
-          <div className="pt-3 border-t border-white/8 text-[11px] font-mono text-zinc-500 break-all">
-            SHA-256: <span className="text-zinc-300">{info.sha256}</span>
-          </div>
-        )}
       </div>
 
       {/* CLI / Source Fallback */}

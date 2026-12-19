@@ -121,3 +121,37 @@ def test_integrations_encryption_vercel_deploy_env_and_db(client: TestClient) ->
     assert refreshed["url"] == "https://my-site.vercel.app"
     assert "Deployment ready!" in refreshed["logs"]
 
+
+def test_email_otp_persists_user_data_across_logout(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CAMPUSCLOUD_SMTP_HOST", "")
+    get_settings.cache_clear()
+    # 1. Request OTP for new user
+    req1 = client.post("/api/v1/web/auth/otp/request", json={"email": "student@campus.edu"})
+    assert req1.status_code == 200
+    otp1 = req1.json()["dev_otp"]
+
+    # 2. Verify OTP -> creates account & session
+    ver1 = client.post("/api/v1/web/auth/otp/verify", json={"email": "student@campus.edu", "code": otp1})
+    assert ver1.status_code == 200
+    headers1 = {"Authorization": f"Bearer {ver1.json()['token']}"}
+    client.cookies.clear()
+
+    # 3. Save GitHub token and create project
+    assert client.post("/api/v1/web/integrations/connect", json={"provider": "github", "token": "valid-gh-tok"}, headers=headers1).status_code == 200
+    proj = client.post("/api/v1/web/projects", json={"name": "Saved App", "template_id": "static"}, headers=headers1).json()
+
+    # 4. Log out & sign back in with a new OTP for the same email
+    assert client.post("/api/v1/auth/logout", headers=headers1).status_code == 200
+    req2 = client.post("/api/v1/web/auth/otp/request", json={"email": "student@campus.edu"})
+    otp2 = req2.json()["dev_otp"]
+    ver2 = client.post("/api/v1/web/auth/otp/verify", json={"email": "student@campus.edu", "code": otp2})
+    assert ver2.status_code == 200
+    headers2 = {"Authorization": f"Bearer {ver2.json()['token']}"}
+    client.cookies.clear()
+
+    # 5. Verify saved GitHub integration & project are still intact
+    integ = client.get("/api/v1/web/integrations", headers=headers2).json()
+    assert integ["github"]["connected"] is True
+    projs = client.get("/api/v1/web/projects", headers=headers2).json()["items"]
+    assert any(p["id"] == proj["id"] and p["name"] == "Saved App" for p in projs)
+

@@ -1,22 +1,31 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  Activity,
+  ArrowRight,
+  BookOpen,
   Cloud,
   Code2,
   Database,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderGit2,
   GitBranch,
   Globe,
   KeyRound,
+  Loader2,
   LogOut,
   Plus,
   RefreshCw,
   Rocket,
+  Search,
   Trash2,
   Upload,
 } from "lucide-react";
-import { MagneticButton, StatusBadge, SurfacePanel } from "../design-system/primitives";
+import { CampusCloudLogoMark } from "../public/PublicLayout";
+import { isBrowserWebMode } from "./services/browserWebStore";
+import { StatusBadge } from "../design-system/primitives";
 import { setStoredToken } from "../lib/api";
 import { WebStudioView } from "./WebStudioView";
 import { webApi, type WebProjectItem } from "./services/webApi";
@@ -60,11 +69,15 @@ export function WebModeShell({
 
   // Integrations
   const [integrations, setIntegrations] = useState<{
-    github: { connected: boolean; account_label: string | null };
-    vercel: { connected: boolean; account_label: string | null };
+    github: { connected: boolean; account_label: string | null; masked_token?: string | null };
+    vercel: { connected: boolean; account_label: string | null; masked_token?: string | null };
   } | null>(null);
   const [ghTokenInput, setGhTokenInput] = useState("");
   const [vercelTokenInput, setVercelTokenInput] = useState("");
+  const [ghShowToken, setGhShowToken] = useState(false);
+  const [vercelShowToken, setVercelShowToken] = useState(false);
+  const [ghRevealed, setGhRevealed] = useState<string | null>(null);
+  const [vercelRevealed, setVercelRevealed] = useState<string | null>(null);
 
   // GitHub repos
   const [ghQuery, setGhQuery] = useState("");
@@ -72,6 +85,8 @@ export function WebModeShell({
     { full_name: string; name: string; private: boolean; default_branch: string; clone_url: string }[]
   >([]);
   const [ghPushMsg, setGhPushMsg] = useState("");
+  const [importingRepo, setImportingRepo] = useState<string | null>(null);
+  const [loadingRepos, setLoadingRepos] = useState(false);
 
   // Deployments & Databases
   const [deployments, setDeployments] = useState<
@@ -105,6 +120,14 @@ export function WebModeShell({
   }, [loadAll]);
 
   useEffect(() => {
+    if (section === "github" && integrations?.github.connected && ghRepos.length === 0 && !loadingRepos) {
+      setLoadingRepos(true);
+      webApi
+        .githubRepos(ghQuery)
+        .then((r) => setGhRepos(r.items))
+        .catch(() => {})
+        .finally(() => setLoadingRepos(false));
+    }
     if (!activeProject) return;
     if (section === "deployments") {
       webApi.deployments(activeProject.id).then((r) => setDeployments(r.items)).catch(() => {});
@@ -112,7 +135,7 @@ export function WebModeShell({
     if (section === "databases") {
       webApi.databases(activeProject.id).then((r) => setDbLinks(r.items)).catch(() => {});
     }
-  }, [section, activeProject]);
+  }, [section, activeProject, integrations?.github.connected, ghRepos.length, loadingRepos, ghQuery]);
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
@@ -142,97 +165,176 @@ export function WebModeShell({
     }
   }
 
-  const navItems: { id: WebSection; label: string; icon: typeof Cloud }[] = [
-    { id: "overview", label: "Overview", icon: Cloud },
-    { id: "projects", label: "My Projects", icon: FolderGit2 },
-    { id: "studio", label: "Web Studio", icon: Code2 },
-    { id: "github", label: "GitHub", icon: GitBranch },
-    { id: "deployments", label: "Deployments", icon: Rocket },
-    { id: "databases", label: "Databases", icon: Database },
-    { id: "domains", label: "Domains", icon: Globe },
-    { id: "integrations", label: "Integrations", icon: KeyRound },
+  const navGroups: {
+    group: string;
+    items: { id: WebSection; label: string; icon: typeof Cloud }[];
+  }[] = [
+    {
+      group: "WORKSPACE",
+      items: [
+        { id: "overview", label: "Overview", icon: Cloud },
+        { id: "projects", label: "My Projects", icon: FolderGit2 },
+        { id: "studio", label: "Web Studio", icon: Code2 },
+      ],
+    },
+    {
+      group: "CLOUD & GIT",
+      items: [
+        { id: "github", label: "GitHub", icon: GitBranch },
+        { id: "deployments", label: "Deployments", icon: Rocket },
+      ],
+    },
+    {
+      group: "RESOURCES",
+      items: [
+        { id: "databases", label: "Databases", icon: Database },
+        { id: "domains", label: "Domains", icon: Globe },
+        { id: "integrations", label: "Integrations", icon: KeyRound },
+      ],
+    },
   ];
+  const navItems = navGroups.flatMap((g) => g.items);
+
+  const githubReposCount = projects.filter((p) => p.source_type === "github").length;
+  const liveDomainsCount = projects.filter((p) => p.production_url || p.preview_url).length;
+  const [quickSearch, setQuickSearch] = useState("");
+  const isBrowserOnly = isBrowserWebMode();
 
   return (
-    <div className="h-screen w-screen cc-os-canvas text-[#F5F3EE] flex overflow-hidden">
-      <aside className="w-56 h-full bg-[#0D0D10]/95 border-r border-white/[0.08] flex flex-col justify-between shrink-0">
-        <div>
-          <div className="h-14 px-4 border-b border-white/[0.08] flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#191922] border border-white/10 flex items-center justify-center">
-              <Cloud className="w-4 h-4 text-[#38BDF8]" />
-            </div>
-            <div>
-              <div className="font-display text-xs font-bold tracking-wide">CAMPUS CLOUD</div>
-              <div className="font-mono text-[9px] text-[#38BDF8] uppercase tracking-widest">
-                Web Mode
+    <div className="h-screen w-screen bg-[#090B0C] text-[#F4F5F2] flex flex-col overflow-hidden">
+      {/* Top Bar */}
+      <header className="h-12 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <CampusCloudLogoMark className="w-7 h-5" />
+            <div className="leading-tight">
+              <div className="font-display text-xs font-bold tracking-[0.06em] text-[#F4F5F2]">
+                CAMPUS CLOUD
+              </div>
+              <div className="font-mono text-[9px] text-[#80DDB7] uppercase tracking-widest">
+                ONLINE ECOSYSTEM
               </div>
             </div>
           </div>
 
-          <nav className="p-2.5 space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = section === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setSection(item.id)}
-                  className={`w-full h-8 px-2.5 rounded-xl flex items-center gap-2.5 text-xs font-medium transition-all cursor-pointer ${
-                    active
-                      ? "bg-white/[0.08] text-[#F5F3EE] border border-white/[0.12]"
-                      : "text-[#B8B2A6] hover:text-[#F5F3EE] hover:bg-white/[0.04]"
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 ${active ? "text-[#38BDF8]" : ""}`} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+          <div className="hidden md:block h-5 w-px bg-[#303735]/70" />
 
-        <div className="p-2.5 border-t border-white/[0.08] space-y-1.5">
-          <button
-            onClick={() => {
-              setStoredToken(null);
-              onLogout();
-            }}
-            className="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-xs text-[#B8B2A6] hover:text-[#F5F3EE] cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span className="truncate">Sign out ({username})</span>
-          </button>
-        </div>
-      </aside>
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="h-14 px-6 border-b border-white/[0.08] bg-[#0D0D10]/80 backdrop-blur-md flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <h1 className="font-display text-sm font-semibold">
-              {navItems.find((n) => n.id === section)?.label}
-            </h1>
-            <StatusBadge tone="cyan" label="Browser Cloud Mode" />
-          </div>
-          {projects.length > 0 && (
+          {projects.length > 0 ? (
             <select
               value={activeProject?.id ?? ""}
               onChange={(e) => {
                 const found = projects.find((p) => p.id === e.target.value) ?? null;
                 setActiveProject(found);
               }}
-              className="h-8 px-2.5 rounded-xl bg-[#131318] border border-white/10 text-xs text-[#F5F3EE]"
+              className="h-8 px-3 rounded-lg bg-[#111416] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  Active: {p.name}
+                  Workspace: {p.name}
                 </option>
               ))}
             </select>
+          ) : (
+            <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-lg bg-[#111416] border border-[#303735] text-xs text-[#A4AAA7]">
+              Personal Cloud Workspace
+            </span>
           )}
-        </header>
+        </div>
 
-        <main className={`flex-1 overflow-y-auto px-6 py-6 ${section === "studio" ? "overflow-hidden" : ""}`}>
-          <div key={section} className={section === "studio" ? "h-full animate-view-enter" : "max-w-6xl mx-auto pb-10 animate-view-enter"}>
+        {/* Center Quick Jump */}
+        <div className="hidden lg:flex relative w-80">
+          <Search className="w-3.5 h-3.5 text-[#727B77] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            value={quickSearch}
+            onChange={(e) => setQuickSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && quickSearch.trim()) {
+                const q = quickSearch.trim().toLowerCase();
+                const hit = navItems.find((n) => n.label.toLowerCase().includes(q));
+                if (hit) setSection(hit.id);
+                setQuickSearch("");
+              }
+            }}
+            placeholder="Search tabs or projects..."
+            className="w-full h-8 pl-8 pr-3 rounded-lg bg-[#111416] border border-[#303735] text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
+          />
+        </div>
+
+        {/* Right User & Mode Controls */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <StatusBadge
+            tone="mint"
+            label={isBrowserOnly ? "Browser Cloud" : "Cloud Connected"}
+            pulse
+          />
+          <div
+            className="w-7 h-7 rounded-full bg-[#191D20] border border-[#303735] flex items-center justify-center text-xs font-semibold text-[#B9F4D5] uppercase"
+            title={username}
+          >
+            {username[0] ?? "U"}
+          </div>
+          <button
+            onClick={() => {
+              setStoredToken(null);
+              onLogout();
+            }}
+            title={`Sign out (${username})`}
+            className="p-1.5 rounded-lg border border-[#303735] bg-[#111416] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#B9F4D5] transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </header>
+
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* Left Navigation Sidebar */}
+        <aside className="w-60 h-full bg-[#0D1012] border-r border-[#303735]/80 flex flex-col justify-between shrink-0">
+          <nav className="p-3 space-y-5 overflow-y-auto">
+            {navGroups.map((grp) => (
+              <div key={grp.group} className="space-y-1">
+                <div className="px-3 pb-1 font-mono text-[10px] uppercase tracking-widest text-[#727B77]">
+                  {grp.group}
+                </div>
+                {grp.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setSection(item.id)}
+                      className={`w-full h-9 px-3 rounded-lg flex items-center gap-3 text-[13px] transition-all duration-150 cursor-pointer ${
+                        active
+                          ? "bg-[#162922] text-[#B9F4D5] border border-[#80DDB7]/30 font-medium"
+                          : "text-[#A4AAA7] hover:text-[#F4F5F2] hover:bg-[#191D20] border border-transparent"
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#B9F4D5]" : "text-[#727B77]"}`} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+
+          {/* Bottom Cloud Agent Status Pill */}
+          <div className="p-3 border-t border-[#303735]/80">
+            <div className="p-3 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2 h-2 rounded-full bg-[#80DDB7] animate-pulse" />
+                <div>
+                  <div className="text-xs font-medium text-[#F4F5F2]">Cloud Studio</div>
+                  <div className="text-[11px] text-[#80DDB7]">Online</div>
+                </div>
+              </div>
+              <Activity className="w-4 h-4 text-[#80DDB7]" />
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Scrollable Area */}
+        <main className={`flex-1 bg-[#090B0C] ${section === "studio" ? "overflow-hidden p-0" : "overflow-y-auto px-6 py-5"}`}>
+          <div key={section} className={section === "studio" ? "h-full animate-view-enter" : "max-w-7xl mx-auto pb-10 animate-view-enter"}>
             {error && (
               <div className="mb-4 p-3 rounded-xl bg-[#1F1215] border border-[#5B212A] text-xs text-[#FCA5A5]">
                 {error}
@@ -240,42 +342,412 @@ export function WebModeShell({
             )}
 
             {section === "overview" && (
-              <SurfacePanel className="p-7 space-y-4">
-                <StatusBadge tone="cyan" label="CAMPUS CLOUD WEB" />
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F3EE]">
-                  Code. Build. Deploy. <span className="text-[#38BDF8]">Anywhere.</span>
-                </h2>
-                <p className="text-xs sm:text-sm text-[#B8B2A6] max-w-2xl leading-relaxed">
-                  Create persistent per-user projects, edit in Monaco, preview in-browser, sync with GitHub,
-                  and deploy independently to your connected Vercel account.
-                </p>
-                <div className="flex flex-wrap gap-2.5 pt-1">
-                  <MagneticButton
-                    variant="primary"
-                    onClick={() => {
-                      setSection("projects");
-                      setShowCreate(true);
-                    }}
-                    className="h-9 px-4 rounded-xl text-xs inline-flex items-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> New Web Project
-                  </MagneticButton>
-                  <MagneticButton
-                    variant="secondary"
-                    onClick={() => setSection("integrations")}
-                    className="h-9 px-4 rounded-xl text-xs"
-                  >
-                    Connect GitHub &amp; Vercel
-                  </MagneticButton>
+              <div className="space-y-4 cc-stagger">
+                {/* Row 1: Hero Welcome Banner + Workspace Status */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div className="lg:col-span-8 rounded-2xl border border-[#303735] bg-[#111416] p-6 flex flex-col md:flex-row items-center justify-between gap-6 cc-card-lift">
+                    <div className="space-y-3.5 max-w-md">
+                      <div>
+                        <div className="text-sm text-[#A4AAA7]">Welcome to</div>
+                        <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#B9F4D5] mt-0.5">
+                          CAMPUS CLOUD
+                        </h2>
+                        <p className="text-xs sm:text-sm text-[#A4AAA7] mt-2">
+                          Your Development Environment. Anywhere.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2.5 pt-1">
+                        <button
+                          onClick={() => setSection("studio")}
+                          className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          Open Web Studio
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setSection("github")}
+                          className="h-9 px-4 rounded-lg border border-[#303735] bg-[#191D20] text-[#F4F5F2] text-xs font-medium hover:border-[#B9F4D5] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <BookOpen className="w-3.5 h-3.5 text-[#80DDB7]" />
+                          Import GitHub Repo
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Animated Isometric Laptop-to-Cloud SVG */}
+                    <svg
+                      viewBox="0 0 280 185"
+                      className="w-64 h-44 shrink-0"
+                      aria-hidden="true"
+                    >
+                      {/* Animated connection lines */}
+                      <line x1="125" y1="100" x2="55" y2="140" stroke="#80DDB7" strokeWidth="1.5" className="cc-dash-flow" />
+                      <line x1="145" y1="95" x2="215" y2="138" stroke="#80DDB7" strokeWidth="1.5" className="cc-dash-flow" />
+                      <line x1="150" y1="75" x2="225" y2="62" stroke="#80DDB7" strokeWidth="1.5" className="cc-dash-flow" />
+                      <line x1="135" y1="68" x2="180" y2="30" stroke="#80DDB7" strokeWidth="1.5" className="cc-dash-flow" />
+
+                      {/* Central Laptop */}
+                      <polygon points="105,40 165,68 165,105 105,77" fill="#191D20" stroke="#303735" strokeWidth="1.4" />
+                      <polygon points="105,77 165,105 125,132 65,104" fill="#22272A" stroke="#303735" strokeWidth="1.4" />
+                      <path d="M126,74 H144 C147,74 149,72 149,69 C149,66 146,64 143,64 C142,60 138,58 134,58 C129,58 126,62 126,66 C123,67 121,69 121,71 C121,73 123,74 126,74 Z" fill="none" stroke="#B9F4D5" strokeWidth="1.6" />
+
+                      {/* Node: Studio */}
+                      <g transform="translate(36, 125)">
+                        <polygon points="18,0 36,9 18,18 0,9" fill="#191D20" stroke="#80DDB7" strokeWidth="1.2" />
+                        <polygon points="0,9 18,18 18,32 0,23" fill="#111416" stroke="#303735" strokeWidth="1.2" />
+                        <polygon points="36,9 18,18 18,32 36,23" fill="#22272A" stroke="#303735" strokeWidth="1.2" />
+                      </g>
+
+                      {/* Node: GitHub */}
+                      <g transform="translate(165, 16)">
+                        <polygon points="16,0 32,8 16,16 0,8" fill="#191D20" stroke="#B9F4D5" strokeWidth="1.2" />
+                        <polygon points="0,8 16,16 16,28 0,20" fill="#111416" stroke="#303735" strokeWidth="1.2" />
+                        <polygon points="32,8 16,16 16,28 32,20" fill="#22272A" stroke="#303735" strokeWidth="1.2" />
+                      </g>
+
+                      {/* Node: Database */}
+                      <g transform="translate(212, 48)">
+                        <ellipse cx="16" cy="6" rx="14" ry="6" fill="#191D20" stroke="#B9F4D5" strokeWidth="1.2" />
+                        <path d="M2,6 V20 C2,24 30,24 30,20 V6" fill="#111416" stroke="#80DDB7" strokeWidth="1.2" />
+                      </g>
+
+                      {/* Node: Vercel Globe */}
+                      <g transform="translate(202, 122)">
+                        <circle cx="18" cy="18" r="15" fill="#111416" stroke="#B9F4D5" strokeWidth="1.3" />
+                        <ellipse cx="18" cy="18" rx="7" ry="15" fill="none" stroke="#80DDB7" strokeWidth="1" />
+                        <line x1="3" y1="18" x2="33" y2="18" stroke="#80DDB7" strokeWidth="1" />
+                      </g>
+                    </svg>
+                  </div>
+
+                  {/* Workspace Status Card */}
+                  <div className="lg:col-span-4 rounded-2xl border border-[#303735] bg-[#111416] p-5 flex flex-col justify-between cc-card-lift">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
+                          Workspace Status
+                        </h3>
+                        <span className="inline-flex items-center gap-1.5 text-xs text-[#80DDB7]">
+                          <span className="w-2 h-2 rounded-full bg-[#80DDB7] animate-pulse" />
+                          Ready
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-[#303735]/60 text-xs">
+                        <div className="py-2.5 flex items-center justify-between">
+                          <span className="text-[#A4AAA7]">GitHub Integration</span>
+                          <span className={integrations?.github.connected ? "text-[#B9F4D5] font-medium" : "text-[#727B77]"}>
+                            {integrations?.github.connected ? integrations.github.account_label ?? "Connected" : "Disconnected"}
+                          </span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between">
+                          <span className="text-[#A4AAA7]">Vercel Deploy</span>
+                          <span className={integrations?.vercel.connected ? "text-[#B9F4D5] font-medium" : "text-[#727B77]"}>
+                            {integrations?.vercel.connected ? integrations.vercel.account_label ?? "Connected" : "Disconnected"}
+                          </span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between">
+                          <span className="text-[#A4AAA7]">Active Project</span>
+                          <span className="text-[#F4F5F2] font-mono truncate max-w-[130px]">
+                            {activeProject?.name ?? "None"}
+                          </span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between">
+                          <span className="text-[#A4AAA7]">Runtime Mode</span>
+                          <span className="text-[#80DDB7]">
+                            {isBrowserOnly ? "Browser Cloud" : "FastAPI Web"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </SurfacePanel>
+
+                {/* Row 2: Your Cloud Workspace + Recent Deployments */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div className="lg:col-span-7 rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-5 cc-card-lift">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
+                          Your Cloud Workspace
+                        </h3>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#162922] text-[10px] font-mono text-[#B9F4D5]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#B9F4D5]" />
+                          Live
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => setSection("projects")}
+                        className="text-xs text-[#80DDB7] hover:text-[#B9F4D5] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        View Details <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3.5 rounded-xl border border-[#303735] bg-[#191D20] flex items-center gap-3">
+                        <FolderGit2 className="w-5 h-5 text-[#80DDB7] shrink-0" />
+                        <div>
+                          <div className="text-[11px] text-[#A4AAA7]">Projects</div>
+                          <div className="font-display text-xl font-bold text-[#F4F5F2] tabular-nums">
+                            {projects.length}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl border border-[#303735] bg-[#191D20] flex items-center gap-3">
+                        <GitBranch className="w-5 h-5 text-[#38BDF8] shrink-0" />
+                        <div>
+                          <div className="text-[11px] text-[#A4AAA7]">GitHub Repos</div>
+                          <div className="font-display text-xl font-bold text-[#F4F5F2] tabular-nums">
+                            {githubReposCount}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl border border-[#303735] bg-[#191D20] flex items-center gap-3">
+                        <Database className="w-5 h-5 text-[#B9F4D5] shrink-0" />
+                        <div>
+                          <div className="text-[11px] text-[#A4AAA7]">Databases</div>
+                          <div className="font-display text-xl font-bold text-[#F4F5F2] tabular-nums">
+                            {dbLinks.length}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl border border-[#303735] bg-[#191D20] flex items-center gap-3">
+                        <Globe className="w-5 h-5 text-[#80DDB7] shrink-0" />
+                        <div>
+                          <div className="text-[11px] text-[#A4AAA7]">Live Domains</div>
+                          <div className="font-display text-xl font-bold text-[#F4F5F2] tabular-nums">
+                            {liveDomainsCount}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Readiness Progress Bars (real state) */}
+                    <div className="space-y-2.5 text-xs">
+                      <div className="flex items-center gap-3">
+                        <span className="w-32 text-[#A4AAA7] shrink-0">GitHub Sync</span>
+                        <div className="flex-1 h-2 rounded-full bg-[#191D20] overflow-hidden">
+                          <div
+                            className="h-full bg-[#80DDB7] transition-all duration-500"
+                            style={{ width: integrations?.github.connected ? "100%" : "10%" }}
+                          />
+                        </div>
+                        <span className="w-20 text-right font-mono text-[11px] text-[#F4F5F2]">
+                          {integrations?.github.connected ? "Ready" : "Not linked"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="w-32 text-[#A4AAA7] shrink-0">Vercel Deploy</span>
+                        <div className="flex-1 h-2 rounded-full bg-[#191D20] overflow-hidden">
+                          <div
+                            className="h-full bg-[#B9F4D5] transition-all duration-500"
+                            style={{ width: integrations?.vercel.connected ? "100%" : "10%" }}
+                          />
+                        </div>
+                        <span className="w-20 text-right font-mono text-[11px] text-[#F4F5F2]">
+                          {integrations?.vercel.connected ? "Ready" : "Not linked"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Recent Deployments */}
+                  <div className="lg:col-span-5 rounded-2xl border border-[#303735] bg-[#111416] p-5 flex flex-col justify-between cc-card-lift">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
+                          Recent Deployments
+                        </h3>
+                        <button
+                          onClick={() => setSection("deployments")}
+                          className="text-xs text-[#80DDB7] hover:text-[#B9F4D5] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          View All <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {projects.filter((p) => p.production_url || p.preview_url).length === 0 ? (
+                        <div className="py-8 text-center space-y-2">
+                          <p className="text-xs text-[#727B77]">
+                            No public Vercel deployments yet.
+                          </p>
+                          <button
+                            onClick={() => setSection("studio")}
+                            className="text-xs text-[#B9F4D5] hover:underline cursor-pointer"
+                          >
+                            Open Web Studio to deploy →
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {projects
+                            .filter((p) => p.production_url || p.preview_url)
+                            .slice(0, 4)
+                            .map((p) => (
+                              <div key={p.id} className="flex items-start gap-2.5 text-xs">
+                                <span className="w-2 h-2 rounded-full bg-[#80DDB7] mt-1.5 shrink-0" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-medium text-[#F4F5F2] truncate">
+                                    Deployed {p.name}
+                                  </div>
+                                  <a
+                                    href={p.production_url ?? p.preview_url ?? "#"}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="font-mono text-[11px] text-[#80DDB7] hover:underline truncate block"
+                                  >
+                                    {p.production_url ?? p.preview_url}
+                                  </a>
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 3: Quick Actions + Integrations + Recent Projects */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  {/* Quick Actions */}
+                  <div className="lg:col-span-4 rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
+                    <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
+                      Quick Actions
+                    </h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        {
+                          label: "Create Project",
+                          icon: Plus,
+                          onClick: () => {
+                            setSection("projects");
+                            setShowCreate(true);
+                          },
+                        },
+                        {
+                          label: "Import GitHub",
+                          icon: GitBranch,
+                          onClick: () => setSection("github"),
+                        },
+                        {
+                          label: "Open Studio",
+                          icon: Code2,
+                          onClick: () => setSection("studio"),
+                        },
+                        {
+                          label: "Deploy App",
+                          icon: Rocket,
+                          onClick: () => setSection("deployments"),
+                        },
+                      ].map((act) => {
+                        const Icon = act.icon;
+                        return (
+                          <button
+                            key={act.label}
+                            onClick={act.onClick}
+                            className="p-3 rounded-xl border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] hover:bg-[#1E2427] transition-all flex flex-col items-center text-center gap-2 cursor-pointer"
+                          >
+                            <Icon className="w-4 h-4 text-[#B9F4D5]" />
+                            <span className="text-[11px] text-[#F4F5F2] leading-tight">
+                              {act.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Connected Integrations */}
+                  <div className="lg:col-span-4 rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
+                        Integrations
+                      </h3>
+                      <button
+                        onClick={() => setSection("integrations")}
+                        className="text-xs text-[#80DDB7] hover:text-[#B9F4D5] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        Manage <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      <div className="p-2.5 rounded-xl border border-[#303735] bg-[#191D20] flex items-center justify-between">
+                        <span className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${integrations?.github.connected ? "bg-[#80DDB7]" : "bg-[#727B77]"}`} />
+                          <span>GitHub</span>
+                        </span>
+                        <span className="font-mono text-[11px] text-[#B9F4D5]">
+                          {integrations?.github.connected ? integrations.github.account_label ?? "Connected" : "Disconnected"}
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl border border-[#303735] bg-[#191D20] flex items-center justify-between">
+                        <span className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${integrations?.vercel.connected ? "bg-[#80DDB7]" : "bg-[#727B77]"}`} />
+                          <span>Vercel</span>
+                        </span>
+                        <span className="font-mono text-[11px] text-[#B9F4D5]">
+                          {integrations?.vercel.connected ? integrations.vercel.account_label ?? "Connected" : "Disconnected"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Recent Projects */}
+                  <div className="lg:col-span-4 rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
+                        Recent Projects
+                      </h3>
+                      <button
+                        onClick={() => setSection("projects")}
+                        className="text-xs text-[#80DDB7] hover:text-[#B9F4D5] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        View All <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {projects.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-[#727B77]">
+                        No projects yet. Create or import one to start.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {projects.slice(0, 3).map((p) => (
+                          <button
+                            key={p.id}
+                            onClick={() => {
+                              setActiveProject(p);
+                              setSection("studio");
+                            }}
+                            className="w-full p-2.5 rounded-xl border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] transition-colors flex items-center justify-between text-xs cursor-pointer"
+                          >
+                            <div className="min-w-0 text-left">
+                              <div className="font-medium text-[#F4F5F2] truncate">{p.name}</div>
+                              <div className="font-mono text-[10px] text-[#727B77]">
+                                {p.framework} · {p.source_type}
+                              </div>
+                            </div>
+                            <ExternalLink className="w-3.5 h-3.5 text-[#80DDB7] shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
 
             {section === "projects" && (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-[#B8B2A6]">Your private Web Mode workspaces.</p>
-                  <div className="flex items-center gap-2">
+              <div className="space-y-5 cc-stagger">
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-[#F4F5F2]">My Projects</h2>
+                    <p className="text-xs text-[#A4AAA7] mt-0.5">
+                      Create, import, and manage your persistent cloud workspaces.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
                     <input
                       ref={zipInputRef}
                       type="file"
@@ -286,43 +758,46 @@ export function WebModeShell({
                         if (f) handleZipUpload(f);
                       }}
                     />
-                    <MagneticButton
-                      variant="secondary"
+                    <button
+                      type="button"
                       onClick={() => zipInputRef.current?.click()}
-                      className="h-9 px-3 rounded-xl text-xs inline-flex items-center gap-1.5"
+                      className="h-9 px-3.5 rounded-lg border border-[#303735] bg-[#191D20] text-xs font-medium text-[#F4F5F2] hover:border-[#B9F4D5] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Upload className="w-3.5 h-3.5" /> Import ZIP
-                    </MagneticButton>
-                    <MagneticButton
-                      variant="primary"
+                      <Upload className="w-3.5 h-3.5 text-[#80DDB7]" /> Import ZIP
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setShowCreate((v) => !v)}
-                      className="h-9 px-4 rounded-xl text-xs inline-flex items-center gap-1.5"
+                      className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" /> Create Project
-                    </MagneticButton>
+                    </button>
                   </div>
                 </div>
 
                 {showCreate && (
-                  <form onSubmit={handleCreate} className="cc-surface rounded-2xl p-5 space-y-4">
+                  <form onSubmit={handleCreate} className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-4">
+                    <div className="text-xs font-mono uppercase tracking-wider text-[#80DDB7]">
+                      New Cloud Workspace
+                    </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs text-[#B8B2A6] mb-1.5">Project Name</label>
+                        <label className="block text-xs text-[#A4AAA7] mb-1.5">Project Name</label>
                         <input
                           required
                           minLength={2}
                           value={name}
                           onChange={(e) => setName(e.target.value)}
                           placeholder="my-web-site"
-                          className="w-full h-9 px-3 rounded-xl bg-[#070709] border border-white/10 text-xs text-[#F5F3EE]"
+                          className="w-full h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs text-[#B8B2A6] mb-1.5">Template</label>
+                        <label className="block text-xs text-[#A4AAA7] mb-1.5">Template</label>
                         <select
                           value={templateId}
                           onChange={(e) => setTemplateId(e.target.value)}
-                          className="w-full h-9 px-3 rounded-xl bg-[#070709] border border-white/10 text-xs text-[#F5F3EE]"
+                          className="w-full h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
                         >
                           {templates.map((t) => (
                             <option key={t.id} value={t.id}>
@@ -332,63 +807,103 @@ export function WebModeShell({
                         </select>
                       </div>
                     </div>
-                    <div className="flex justify-end">
-                      <MagneticButton variant="primary" type="submit" className="h-9 px-4 rounded-xl text-xs">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowCreate(false)}
+                        className="h-9 px-3.5 rounded-lg border border-[#303735] bg-[#191D20] text-xs text-[#A4AAA7] hover:text-[#F4F5F2] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors cursor-pointer"
+                      >
                         Create &amp; Open in Studio
-                      </MagneticButton>
+                      </button>
                     </div>
                   </form>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 cc-stagger">
-                  {projects.map((p) => (
-                    <SurfacePanel key={p.id} hover className="p-5 flex flex-col justify-between gap-4">
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="font-display text-sm font-semibold text-[#F5F3EE]">{p.name}</span>
-                          <StatusBadge tone="cyan" label={p.framework} />
-                        </div>
-                        {p.production_url && (
-                          <a
-                            href={p.production_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-mono text-[11px] text-[#34D399] hover:underline inline-flex items-center gap-1 mt-1.5"
-                          >
-                            {p.production_url} <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
-                        <button
-                          onClick={() => {
-                            setActiveProject(p);
-                            setSection("studio");
-                          }}
-                          className="h-7 px-3 rounded-lg bg-[#F5F3EE] text-[#070709] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                {projects.length === 0 ? (
+                  <div className="rounded-2xl border border-[#303735] bg-[#111416] p-10 text-center space-y-3">
+                    <FolderGit2 className="w-8 h-8 text-[#80DDB7] mx-auto opacity-80" />
+                    <div className="text-sm font-medium text-[#F4F5F2]">No Cloud Workspaces Yet</div>
+                    <p className="text-xs text-[#727B77] max-w-md mx-auto">
+                      Create a new project from a template, upload a ZIP archive, or import a repository from GitHub.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 cc-stagger">
+                    {projects.map((p) => {
+                      const isActive = activeProject?.id === p.id;
+                      return (
+                        <div
+                          key={p.id}
+                          className={`rounded-2xl border bg-[#111416] p-5 flex flex-col justify-between gap-4 cc-card-lift ${
+                            isActive ? "border-[#80DDB7]/60" : "border-[#303735]"
+                          }`}
                         >
-                          <Code2 className="w-3 h-3" /> Open Studio
-                        </button>
-                        <div className="flex items-center gap-1">
-                          <a href={webApi.exportZipUrl(p.id)} title="Export ZIP" className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-[#B8B2A6]">
-                            <Download className="w-3.5 h-3.5" />
-                          </a>
-                          <button
-                            onClick={async () => {
-                              if (!window.confirm(`Delete '${p.name}'?`)) return;
-                              await webApi.deleteProject(p.id);
-                              if (activeProject?.id === p.id) setActiveProject(null);
-                              await loadAll();
-                            }}
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-[#2B171B] text-[#71717A] hover:text-[#FCA5A5] cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-display text-sm font-semibold text-[#F4F5F2] truncate">
+                                {p.name}
+                              </span>
+                              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#162922] border border-[#80DDB7]/25 text-[#B9F4D5] shrink-0">
+                                {p.framework}
+                              </span>
+                            </div>
+                            <div className="font-mono text-[11px] text-[#727B77]">
+                              {p.source_type}{p.repo_full_name ? ` · ${p.repo_full_name}` : ""}
+                            </div>
+                            {p.production_url && (
+                              <a
+                                href={p.production_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-[11px] text-[#80DDB7] hover:underline inline-flex items-center gap-1 truncate max-w-full"
+                              >
+                                {p.production_url} <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between pt-3 border-t border-[#303735]/80">
+                            <button
+                              onClick={() => {
+                                setActiveProject(p);
+                                setSection("studio");
+                              }}
+                              className="h-8 px-3 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Code2 className="w-3.5 h-3.5" /> Open Studio
+                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <a
+                                href={webApi.exportZipUrl(p.id)}
+                                title="Export ZIP"
+                                className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-[#A4AAA7] hover:text-[#F4F5F2] transition-colors"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </a>
+                              <button
+                                onClick={async () => {
+                                  if (!window.confirm(`Delete '${p.name}'?`)) return;
+                                  await webApi.deleteProject(p.id);
+                                  if (activeProject?.id === p.id) setActiveProject(null);
+                                  await loadAll();
+                                }}
+                                title="Delete project"
+                                className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#5B212A] hover:bg-[#2B171B] text-[#727B77] hover:text-[#FCA5A5] transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </SurfacePanel>
-                  ))}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -396,51 +911,81 @@ export function WebModeShell({
               (activeProject ? (
                 <WebStudioView project={activeProject} onBack={() => setSection("projects")} />
               ) : (
-                <SurfacePanel className="p-8 text-center space-y-3 max-w-md mx-auto">
-                  <div className="text-sm font-medium text-[#F5F3EE]">No Web Project Selected</div>
-                  <MagneticButton variant="primary" onClick={() => setSection("projects")} className="h-9 px-4 rounded-xl text-xs">
-                    Go to My Projects
-                  </MagneticButton>
-                </SurfacePanel>
+                <div className="p-8">
+                  <div className="rounded-2xl border border-[#303735] bg-[#111416] p-8 text-center space-y-3 max-w-md mx-auto">
+                    <Code2 className="w-8 h-8 text-[#80DDB7] mx-auto" />
+                    <div className="text-sm font-semibold text-[#F4F5F2]">No Web Project Selected</div>
+                    <p className="text-xs text-[#A4AAA7]">
+                      Select or create a workspace in My Projects to launch Web Studio.
+                    </p>
+                    <button
+                      onClick={() => setSection("projects")}
+                      className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors cursor-pointer"
+                    >
+                      Go to My Projects
+                    </button>
+                  </div>
+                </div>
               ))}
 
             {section === "github" && (
-              <div className="space-y-5">
+              <div className="space-y-5 cc-stagger">
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-[#F4F5F2]">GitHub Repositories</h2>
+                    <p className="text-xs text-[#A4AAA7] mt-0.5">
+                      Browse your connected GitHub repositories and import them into Cloud Studio.
+                    </p>
+                  </div>
+                  {integrations?.github.connected && (
+                    <span className="font-mono text-xs px-3 py-1 rounded-full bg-[#162922] border border-[#80DDB7]/30 text-[#B9F4D5]">
+                      @{integrations.github.account_label ?? "Connected"}
+                    </span>
+                  )}
+                </div>
+
                 {!integrations?.github.connected ? (
-                  <SurfacePanel className="p-6 max-w-lg space-y-3">
-                    <div className="text-sm font-medium">Connect GitHub Account</div>
-                    <p className="text-xs text-[#B8B2A6]">
+                  <div className="rounded-2xl border border-[#303735] bg-[#111416] p-6 max-w-lg space-y-3">
+                    <div className="text-sm font-semibold text-[#F4F5F2]">Connect GitHub Account</div>
+                    <p className="text-xs text-[#A4AAA7]">
                       Connect your GitHub Personal Access Token in Integrations to list, import, and push repositories.
                     </p>
-                    <MagneticButton variant="primary" onClick={() => setSection("integrations")} className="h-9 px-4 rounded-xl text-xs">
+                    <button
+                      onClick={() => setSection("integrations")}
+                      className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors cursor-pointer"
+                    >
                       Go to Integrations
-                    </MagneticButton>
-                  </SurfacePanel>
+                    </button>
+                  </div>
                 ) : (
                   <>
-                    <div className="flex flex-wrap gap-2 items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div className="rounded-2xl border border-[#303735] bg-[#111416] p-4 flex flex-wrap gap-3 items-center justify-between">
+                      <div className="flex flex-wrap items-center gap-2">
                         <input
                           value={ghQuery}
                           onChange={(e) => setGhQuery(e.target.value)}
                           placeholder="owner/repo, GitHub URL, or filter..."
-                          className="w-64 h-9 px-3 rounded-xl bg-[#0D0D10] border border-white/10 text-xs"
+                          className="w-64 h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
                         />
-                        <MagneticButton
-                          variant="secondary"
+                        <button
+                          disabled={loadingRepos}
                           onClick={async () => {
                             setError(null);
+                            setLoadingRepos(true);
                             try {
                               const r = await webApi.githubRepos(ghQuery);
                               setGhRepos(r.items);
                             } catch (err) {
                               setError(err instanceof Error ? err.message : "Failed to load GitHub repositories.");
+                            } finally {
+                              setLoadingRepos(false);
                             }
                           }}
-                          className="h-9 px-3 rounded-xl text-xs"
+                          className="h-9 px-3.5 rounded-lg border border-[#303735] bg-[#191D20] text-xs font-medium text-[#F4F5F2] hover:border-[#B9F4D5] transition-colors inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
                         >
-                          Load Repositories
-                        </MagneticButton>
+                          {loadingRepos ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#80DDB7]" /> : <RefreshCw className="w-3.5 h-3.5 text-[#80DDB7]" />}
+                          {loadingRepos ? "Loading..." : "Refresh Repos"}
+                        </button>
                       </div>
                       {activeProject?.repo_full_name && (
                         <div className="flex items-center gap-2">
@@ -448,10 +993,9 @@ export function WebModeShell({
                             value={ghPushMsg}
                             onChange={(e) => setGhPushMsg(e.target.value)}
                             placeholder="Commit & push message..."
-                            className="h-9 px-3 rounded-xl bg-[#0D0D10] border border-white/10 text-xs"
+                            className="h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
                           />
-                          <MagneticButton
-                            variant="mint"
+                          <button
                             onClick={async () => {
                               if (!ghPushMsg.trim()) return;
                               setError(null);
@@ -462,47 +1006,67 @@ export function WebModeShell({
                                 setError(err instanceof Error ? err.message : "Failed to push to GitHub.");
                               }
                             }}
-                            className="h-9 px-3 rounded-xl text-xs"
+                            className="h-9 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors cursor-pointer"
                           >
                             Commit &amp; Push
-                          </MagneticButton>
+                          </button>
                         </div>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {ghRepos.map((r) => (
-                        <SurfacePanel key={r.full_name} className="p-4 flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="font-mono text-xs text-[#F5F3EE] truncate">{r.full_name}</div>
-                            <div className="font-mono text-[10px] text-[#71717A]">
-                              branch: {r.default_branch} • {r.private ? "private" : "public"}
-                            </div>
-                          </div>
-                          <MagneticButton
-                            variant="primary"
-                            onClick={async () => {
-                              setError(null);
-                              try {
-                                const created = await webApi.githubImport({
-                                  name: r.name,
-                                  full_name: r.full_name,
-                                  clone_url: r.clone_url,
-                                  branch: r.default_branch,
-                                });
-                                await loadAll();
-                                setActiveProject(created);
-                                setSection("studio");
-                              } catch (err) {
-                                setError(err instanceof Error ? err.message : "Failed to import repository.");
-                              }
-                            }}
-                            className="h-8 px-3 rounded-lg text-xs shrink-0"
+                    {importingRepo && (
+                      <div className="p-3.5 rounded-xl bg-[#162922] border border-[#80DDB7]/35 text-xs text-[#B9F4D5] flex items-center gap-2.5">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#80DDB7] shrink-0" />
+                        <span>
+                          Importing <span className="font-mono text-[#F4F5F2]">{importingRepo}</span> into your workspace... Please wait.
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 cc-stagger">
+                      {ghRepos.map((r) => {
+                        const isImportingThis = importingRepo === r.full_name;
+                        return (
+                          <div
+                            key={r.full_name}
+                            className="rounded-xl border border-[#303735] bg-[#111416] p-4 flex items-center justify-between gap-3 cc-card-lift"
                           >
-                            Import
-                          </MagneticButton>
-                        </SurfacePanel>
-                      ))}
+                            <div className="min-w-0">
+                              <div className="font-mono text-xs font-medium text-[#F4F5F2] truncate">{r.full_name}</div>
+                              <div className="font-mono text-[10px] text-[#727B77] mt-0.5">
+                                branch: {r.default_branch} · {r.private ? "private" : "public"}
+                              </div>
+                            </div>
+                            <button
+                              disabled={Boolean(importingRepo)}
+                              onClick={async () => {
+                                if (importingRepo) return;
+                                setError(null);
+                                setImportingRepo(r.full_name);
+                                try {
+                                  const created = await webApi.githubImport({
+                                    name: r.name,
+                                    full_name: r.full_name,
+                                    clone_url: r.clone_url,
+                                    branch: r.default_branch,
+                                  });
+                                  await loadAll();
+                                  setActiveProject(created);
+                                  setSection("studio");
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : "Failed to import repository.");
+                                } finally {
+                                  setImportingRepo(null);
+                                }
+                              }}
+                              className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors shrink-0 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                            >
+                              {isImportingThis && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                              {isImportingThis ? "Importing..." : "Import"}
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   </>
                 )}
@@ -510,38 +1074,54 @@ export function WebModeShell({
             )}
 
             {section === "deployments" && (
-              <div className="space-y-5">
+              <div className="space-y-5 cc-stagger">
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-[#F4F5F2]">Deployments</h2>
+                    <p className="text-xs text-[#A4AAA7] mt-0.5">
+                      Publish your workspace to Vercel and monitor build status &amp; live logs.
+                    </p>
+                  </div>
+                  {activeProject && (
+                    <button
+                      disabled={!integrations?.vercel.connected}
+                      onClick={async () => {
+                        setError(null);
+                        try {
+                          await webApi.deploy(activeProject.id, "production");
+                          const r = await webApi.deployments(activeProject.id);
+                          setDeployments(r.items);
+                          await loadAll();
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : "Deploy failed.");
+                        }
+                      }}
+                      className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Rocket className="w-3.5 h-3.5" /> Deploy to Vercel
+                    </button>
+                  )}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-[#111416] border border-[#303735] text-xs text-[#A4AAA7] leading-relaxed">
+                  <span className="font-semibold text-[#B9F4D5]">Initial Stage Support:</span>{" "}
+                  One-click public deployments via Vercel currently support{" "}
+                  <span className="font-mono text-[#F4F5F2]">Static HTML/CSS/JS, Vite, React, and Next.js</span>.
+                  Full-stack servers, Java, and custom <span className="font-mono text-[#F4F5F2]">Dockerfile</span>{" "}
+                  apps are not supported by one-click Vercel deploy yet—run them with Docker locally or on a Docker host (such as Render).
+                </div>
+
                 {!activeProject ? (
-                  <SurfacePanel className="p-6 text-xs text-[#B8B2A6]">Select a project first.</SurfacePanel>
+                  <div className="rounded-2xl border border-[#303735] bg-[#111416] p-6 text-xs text-[#A4AAA7]">
+                    Select a project from the top workspace switcher or My Projects first.
+                  </div>
                 ) : (
                   <>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="text-xs text-[#B8B2A6]">
-                        Deploy <span className="font-mono text-[#F5F3EE]">{activeProject.name}</span> to your connected Vercel account.
-                      </div>
-                      <MagneticButton
-                        variant="primary"
-                        disabled={!integrations?.vercel.connected}
-                        onClick={async () => {
-                          setError(null);
-                          try {
-                            await webApi.deploy(activeProject.id, "production");
-                            const r = await webApi.deployments(activeProject.id);
-                            setDeployments(r.items);
-                            await loadAll();
-                          } catch (err) {
-                            setError(err instanceof Error ? err.message : "Deploy failed.");
-                          }
-                        }}
-                        className="h-9 px-4 rounded-xl text-xs inline-flex items-center gap-1.5"
-                      >
-                        <Rocket className="w-3.5 h-3.5" /> Deploy to Vercel
-                      </MagneticButton>
-                    </div>
-
-                    <SurfacePanel className="divide-y divide-white/[0.06]">
+                    <div className="rounded-2xl border border-[#303735] bg-[#111416] divide-y divide-[#303735]/80">
                       {deployments.length === 0 ? (
-                        <div className="p-8 text-center text-xs text-[#71717A]">No Vercel deployments yet.</div>
+                        <div className="p-8 text-center text-xs text-[#727B77]">
+                          No Vercel deployments yet for <span className="font-mono text-[#F4F5F2]">{activeProject.name}</span>.
+                        </div>
                       ) : (
                         deployments.map((d) => (
                           <div key={d.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -551,10 +1131,10 @@ export function WebModeShell({
                                   tone={d.status === "ready" ? "mint" : d.status === "error" ? "danger" : "gold"}
                                   label={d.status}
                                 />
-                                <span className="font-mono text-[#B8B2A6]">{d.provider} ({d.target})</span>
+                                <span className="font-mono text-[#A4AAA7]">{d.provider} ({d.target})</span>
                               </div>
                               {d.url && (
-                                <a href={d.url} target="_blank" rel="noreferrer" className="font-mono text-[#38BDF8] hover:underline inline-flex items-center gap-1">
+                                <a href={d.url} target="_blank" rel="noreferrer" className="font-mono text-[#80DDB7] hover:underline inline-flex items-center gap-1">
                                   {d.url} <ExternalLink className="w-3 h-3" />
                                 </a>
                               )}
@@ -566,206 +1146,404 @@ export function WebModeShell({
                                 const list = await webApi.deployments(activeProject.id);
                                 setDeployments(list.items);
                               }}
-                              className="h-8 px-3 rounded-lg bg-white/5 hover:bg-white/10 text-xs inline-flex items-center gap-1 cursor-pointer"
+                              className="h-8 px-3 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-xs text-[#F4F5F2] inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              <RefreshCw className="w-3 h-3" /> Sync Status &amp; Logs
+                              <RefreshCw className="w-3 h-3 text-[#80DDB7]" /> Sync Status &amp; Logs
                             </button>
                           </div>
                         ))
                       )}
-                    </SurfacePanel>
+                    </div>
 
                     {depLogs.length > 0 && (
-                      <SurfacePanel className="p-4">
-                        <pre className="max-h-60 overflow-y-auto font-mono text-[11px] text-[#D4D4D8]">
+                      <div className="rounded-2xl border border-[#303735] bg-[#111416] p-4">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-[#727B77] mb-2">
+                          Deployment Logs
+                        </div>
+                        <pre className="max-h-60 overflow-y-auto font-mono text-[11px] text-[#A4AAA7]">
                           {depLogs.join("\n")}
                         </pre>
-                      </SurfacePanel>
+                      </div>
                     )}
                   </>
                 )}
               </div>
             )}
 
-            {section === "databases" && activeProject && (
-              <div className="space-y-5 max-w-2xl">
-                <SurfacePanel className="p-5 space-y-3">
-                  <div className="text-xs font-medium">Connect External Database (Encrypted at Rest)</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      value={dbLabel}
-                      onChange={(e) => setDbLabel(e.target.value)}
-                      placeholder="Label (e.g. Supabase Prod)"
-                      className="h-9 px-3 rounded-xl bg-[#070709] border border-white/10 text-xs"
-                    />
-                    <input
-                      value={dbConn}
-                      onChange={(e) => setDbConn(e.target.value)}
-                      placeholder="postgresql://user:pass@host:5432/db"
-                      className="h-9 px-3 rounded-xl bg-[#070709] border border-white/10 font-mono text-xs"
-                    />
-                  </div>
-                  <MagneticButton
-                    variant="primary"
-                    onClick={async () => {
-                      if (!dbLabel.trim() || !dbConn.trim()) return;
-                      await webApi.addDatabase(activeProject.id, {
-                        provider: "postgres",
-                        label: dbLabel,
-                        connection_string: dbConn,
-                      });
-                      setDbLabel("");
-                      setDbConn("");
-                      setDbLinks((await webApi.databases(activeProject.id)).items);
-                    }}
-                    className="h-8 px-4 rounded-xl text-xs"
-                  >
-                    Save Connection
-                  </MagneticButton>
-                </SurfacePanel>
+            {section === "databases" && (
+              <div className="space-y-5 max-w-3xl cc-stagger">
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5">
+                  <h2 className="font-display text-xl font-bold text-[#F4F5F2]">Databases</h2>
+                  <p className="text-xs text-[#A4AAA7] mt-0.5">
+                    Attach external PostgreSQL or cloud database connection strings (encrypted at rest).
+                  </p>
+                </div>
 
-                <SurfacePanel className="divide-y divide-white/[0.06]">
-                  {dbLinks.map((d) => (
-                    <div key={d.id} className="p-4 flex items-center justify-between text-xs">
-                      <div>
-                        <div className="font-medium">{d.label}</div>
-                        <div className="font-mono text-[10px] text-[#34D399]">{d.provider} • {d.status}</div>
+                {!activeProject ? (
+                  <div className="rounded-2xl border border-[#303735] bg-[#111416] p-6 text-xs text-[#A4AAA7]">
+                    Select a project first to attach and manage external database connections.
+                  </div>
+                ) : (
+                  <>
+                    <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3">
+                      <div className="text-xs font-semibold text-[#F4F5F2]">
+                        Connect External Database for <span className="font-mono text-[#B9F4D5]">{activeProject.name}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input
+                          value={dbLabel}
+                          onChange={(e) => setDbLabel(e.target.value)}
+                          placeholder="Label (e.g. Supabase Prod)"
+                          className="h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
+                        />
+                        <input
+                          value={dbConn}
+                          onChange={(e) => setDbConn(e.target.value)}
+                          placeholder="postgresql://user:pass@host:5432/db"
+                          className="h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] font-mono text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
+                        />
                       </div>
                       <button
                         onClick={async () => {
-                          await webApi.deleteDatabase(activeProject.id, d.id);
+                          if (!dbLabel.trim() || !dbConn.trim()) return;
+                          await webApi.addDatabase(activeProject.id, {
+                            provider: "postgres",
+                            label: dbLabel,
+                            connection_string: dbConn,
+                          });
+                          setDbLabel("");
+                          setDbConn("");
                           setDbLinks((await webApi.databases(activeProject.id)).items);
                         }}
-                        className="p-1.5 rounded-lg bg-white/5 hover:bg-[#2B171B] text-[#71717A] hover:text-[#FCA5A5] cursor-pointer"
+                        className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        Save Connection
                       </button>
                     </div>
-                  ))}
-                </SurfacePanel>
+
+                    <div className="rounded-2xl border border-[#303735] bg-[#111416] divide-y divide-[#303735]/80">
+                      {dbLinks.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-[#727B77]">
+                          No external databases connected to this workspace yet.
+                        </div>
+                      ) : (
+                        dbLinks.map((d) => (
+                          <div key={d.id} className="p-4 flex items-center justify-between text-xs">
+                            <div>
+                              <div className="font-medium text-[#F4F5F2]">{d.label}</div>
+                              <div className="font-mono text-[10px] text-[#80DDB7] mt-0.5">
+                                {d.provider} · {d.status}
+                              </div>
+                            </div>
+                            <button
+                              onClick={async () => {
+                                await webApi.deleteDatabase(activeProject.id, d.id);
+                                setDbLinks((await webApi.databases(activeProject.id)).items);
+                              }}
+                              className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#5B212A] hover:bg-[#2B171B] text-[#727B77] hover:text-[#FCA5A5] transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
             {section === "domains" && (
-              <SurfacePanel className="p-6 space-y-3 max-w-2xl">
-                <div className="text-sm font-medium">Production &amp; Preview Domains</div>
-                {projects.filter((p) => p.production_url || p.preview_url).length === 0 ? (
-                  <p className="text-xs text-[#71717A]">
-                    Deploy a project to Vercel to receive its live HTTPS `*.vercel.app` domain.
+              <div className="space-y-5 max-w-3xl cc-stagger">
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5">
+                  <h2 className="font-display text-xl font-bold text-[#F4F5F2]">Production &amp; Preview Domains</h2>
+                  <p className="text-xs text-[#A4AAA7] mt-0.5">
+                    Live HTTPS endpoints assigned to your deployed cloud projects.
                   </p>
-                ) : (
-                  projects
-                    .filter((p) => p.production_url || p.preview_url)
-                    .map((p) => (
-                      <div key={p.id} className="p-3 rounded-xl bg-[#09090D] border border-white/[0.06] flex justify-between items-center text-xs">
-                        <span className="font-medium">{p.name}</span>
-                        <a href={p.production_url ?? p.preview_url ?? "#"} target="_blank" rel="noreferrer" className="font-mono text-[#38BDF8] hover:underline">
-                          {p.production_url ?? p.preview_url}
-                        </a>
-                      </div>
-                    ))
-                )}
-              </SurfacePanel>
+                </div>
+
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3">
+                  {projects.filter((p) => p.production_url || p.preview_url).length === 0 ? (
+                    <p className="text-xs text-[#727B77]">
+                      Deploy a project to Vercel to receive its live HTTPS <span className="font-mono text-[#A4AAA7]">*.vercel.app</span> domain.
+                    </p>
+                  ) : (
+                    projects
+                      .filter((p) => p.production_url || p.preview_url)
+                      .map((p) => (
+                        <div
+                          key={p.id}
+                          className="p-3.5 rounded-xl bg-[#191D20] border border-[#303735] flex justify-between items-center gap-3 text-xs cc-card-lift"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-2 h-2 rounded-full bg-[#80DDB7] shrink-0" />
+                            <span className="font-medium text-[#F4F5F2] truncate">{p.name}</span>
+                          </div>
+                          <a
+                            href={p.production_url ?? p.preview_url ?? "#"}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono text-[#80DDB7] hover:underline inline-flex items-center gap-1 truncate"
+                          >
+                            {p.production_url ?? p.preview_url} <ExternalLink className="w-3 h-3 shrink-0" />
+                          </a>
+                        </div>
+                      ))
+                  )}
+                </div>
+              </div>
             )}
 
             {section === "integrations" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
-                <SurfacePanel className="p-5 space-y-3">
-                  <div className="flex justify-between items-center">
-                    <span className="font-display text-sm font-semibold">GitHub</span>
-                    <StatusBadge
-                      tone={integrations?.github.connected ? "mint" : "neutral"}
-                      label={integrations?.github.connected ? integrations.github.account_label ?? "Connected" : "Disconnected"}
-                    />
-                  </div>
-                  <input
-                    type="password"
-                    value={ghTokenInput}
-                    onChange={(e) => setGhTokenInput(e.target.value)}
-                    placeholder="GitHub Fine-Grained / Classic Token"
-                    className="w-full h-9 px-3 rounded-xl bg-[#070709] border border-white/10 font-mono text-xs"
-                  />
-                  <div className="flex gap-2">
-                    <MagneticButton
-                      variant="primary"
-                      onClick={async () => {
-                        setError(null);
-                        try {
-                          await webApi.connectIntegration("github", ghTokenInput);
-                          setGhTokenInput("");
-                          await loadAll();
-                        } catch (err) {
-                          setError(err instanceof Error ? err.message : "Failed to connect GitHub.");
-                        }
-                      }}
-                      className="h-8 px-3 rounded-xl text-xs"
-                    >
-                      Connect
-                    </MagneticButton>
-                    {integrations?.github.connected && (
-                      <button
-                        onClick={async () => {
-                          await webApi.disconnectIntegration("github");
-                          await loadAll();
-                        }}
-                        className="h-8 px-3 rounded-xl bg-white/5 text-xs text-[#FCA5A5] cursor-pointer"
-                      >
-                        Disconnect
-                      </button>
-                    )}
-                  </div>
-                </SurfacePanel>
+              <div className="space-y-5 max-w-3xl cc-stagger">
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5">
+                  <h2 className="font-display text-xl font-bold text-[#F4F5F2]">Account Integrations</h2>
+                  <p className="text-xs text-[#A4AAA7] mt-0.5">
+                    Connect your personal GitHub and Vercel tokens to import repositories, push commits, and deploy publicly.
+                  </p>
+                </div>
 
-                <SurfacePanel className="p-5 space-y-3">
-                  <div className="flex justify-between items-center">
-                    <span className="font-display text-sm font-semibold">Vercel</span>
-                    <StatusBadge
-                      tone={integrations?.vercel.connected ? "mint" : "neutral"}
-                      label={integrations?.vercel.connected ? integrations.vercel.account_label ?? "Connected" : "Disconnected"}
-                    />
-                  </div>
-                  <input
-                    type="password"
-                    value={vercelTokenInput}
-                    onChange={(e) => setVercelTokenInput(e.target.value)}
-                    placeholder="Vercel Personal Access Token"
-                    className="w-full h-9 px-3 rounded-xl bg-[#070709] border border-white/10 font-mono text-xs"
-                  />
-                  <div className="flex gap-2">
-                    <MagneticButton
-                      variant="primary"
-                      onClick={async () => {
-                        setError(null);
-                        try {
-                          await webApi.connectIntegration("vercel", vercelTokenInput);
-                          setVercelTokenInput("");
-                          await loadAll();
-                        } catch (err) {
-                          setError(err instanceof Error ? err.message : "Failed to connect Vercel.");
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
+                    <div className="flex justify-between items-center">
+                      <span className="font-display text-sm font-semibold text-[#F4F5F2]">GitHub</span>
+                      <StatusBadge
+                        tone={integrations?.github.connected ? "mint" : "neutral"}
+                        label={integrations?.github.connected ? integrations.github.account_label ?? "Connected" : "Disconnected"}
+                      />
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={ghShowToken ? "text" : "password"}
+                        value={
+                          ghTokenInput ||
+                          (ghShowToken
+                            ? ghRevealed ?? integrations?.github.masked_token ?? ""
+                            : integrations?.github.masked_token ?? "")
                         }
-                      }}
-                      className="h-8 px-3 rounded-xl text-xs"
-                    >
-                      Connect
-                    </MagneticButton>
-                    {integrations?.vercel.connected && (
+                        onChange={(e) => {
+                          setGhRevealed(null);
+                          setGhTokenInput(e.target.value);
+                        }}
+                        placeholder="GitHub Fine-Grained / Classic Token"
+                        className="w-full h-9 pl-3 pr-9 rounded-lg bg-[#090B0C] border border-[#303735] font-mono text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const next = !ghShowToken;
+                          setGhShowToken(next);
+                          if (next && !ghTokenInput && integrations?.github.connected && !ghRevealed) {
+                            try {
+                              const res = await webApi.revealIntegrationToken("github");
+                              setGhRevealed(res.token);
+                            } catch {
+                              // ignore
+                            }
+                          }
+                        }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+                        aria-label={ghShowToken ? "Hide GitHub token" : "Show GitHub token"}
+                      >
+                        {ghShowToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    <div className="flex gap-2">
                       <button
                         onClick={async () => {
-                          await webApi.disconnectIntegration("vercel");
-                          await loadAll();
+                          setError(null);
+                          try {
+                            await webApi.connectIntegration("github", ghTokenInput);
+                            setGhTokenInput("");
+                            setGhRevealed(null);
+                            await loadAll();
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : "Failed to connect GitHub.");
+                          }
                         }}
-                        className="h-8 px-3 rounded-xl bg-white/5 text-xs text-[#FCA5A5] cursor-pointer"
+                        className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors cursor-pointer"
                       >
-                        Disconnect
+                        {integrations?.github.connected ? "Update Token" : "Connect"}
                       </button>
-                    )}
+                      {integrations?.github.connected && (
+                        <button
+                          onClick={async () => {
+                            await webApi.disconnectIntegration("github");
+                            setGhTokenInput("");
+                            setGhRevealed(null);
+                            setGhShowToken(false);
+                            await loadAll();
+                          }}
+                          className="h-8 px-3 rounded-lg border border-[#303735] bg-[#191D20] text-xs text-[#FCA5A5] hover:border-[#5B212A] cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
+                    <div className="pt-3 border-t border-[#303735]/80 space-y-2 text-[11px] text-[#A4AAA7]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono uppercase tracking-wider text-[10px] text-[#80DDB7]">
+                          How to get your GitHub Token
+                        </span>
+                        <a
+                          href="https://github.com/settings/tokens?type=beta"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono text-[10px] text-[#B9F4D5] hover:underline inline-flex items-center gap-1"
+                        >
+                          Open GitHub Tokens <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                      <ol className="list-decimal list-inside space-y-1 leading-relaxed text-[#A4AAA7]">
+                        <li>
+                          Click <span className="text-[#F4F5F2]">Open GitHub Tokens</span> above and choose{" "}
+                          <span className="text-[#F4F5F2]">Generate new token</span> (or{" "}
+                          <a
+                            href="https://github.com/settings/tokens/new"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[#80DDB7] hover:underline"
+                          >
+                            Classic token
+                          </a>
+                          ).
+                        </li>
+                        <li>Select the repositories you want CAMPUS CLOUD to access.</li>
+                        <li>
+                          Enable <span className="font-mono text-[#F4F5F2]">Contents (Read &amp; Write)</span> and{" "}
+                          <span className="font-mono text-[#F4F5F2]">Metadata (Read-only)</span> (or{" "}
+                          <span className="font-mono text-[#F4F5F2]">repo</span> scope for Classic).
+                        </li>
+                        <li>Copy the generated token, paste it above, and click <span className="text-[#F4F5F2]">Connect</span>.</li>
+                      </ol>
+                    </div>
                   </div>
-                </SurfacePanel>
+
+                  <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
+                    <div className="flex justify-between items-center">
+                      <span className="font-display text-sm font-semibold text-[#F4F5F2]">Vercel</span>
+                      <StatusBadge
+                        tone={integrations?.vercel.connected ? "mint" : "neutral"}
+                        label={integrations?.vercel.connected ? integrations.vercel.account_label ?? "Connected" : "Disconnected"}
+                      />
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={vercelShowToken ? "text" : "password"}
+                        value={
+                          vercelTokenInput ||
+                          (vercelShowToken
+                            ? vercelRevealed ?? integrations?.vercel.masked_token ?? ""
+                            : integrations?.vercel.masked_token ?? "")
+                        }
+                        onChange={(e) => {
+                          setVercelRevealed(null);
+                          setVercelTokenInput(e.target.value);
+                        }}
+                        placeholder="Vercel Personal Access Token"
+                        className="w-full h-9 pl-3 pr-9 rounded-lg bg-[#090B0C] border border-[#303735] font-mono text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const next = !vercelShowToken;
+                          setVercelShowToken(next);
+                          if (next && !vercelTokenInput && integrations?.vercel.connected && !vercelRevealed) {
+                            try {
+                              const res = await webApi.revealIntegrationToken("vercel");
+                              setVercelRevealed(res.token);
+                            } catch {
+                              // ignore
+                            }
+                          }
+                        }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+                        aria-label={vercelShowToken ? "Hide Vercel token" : "Show Vercel token"}
+                      >
+                        {vercelShowToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={async () => {
+                          setError(null);
+                          try {
+                            await webApi.connectIntegration("vercel", vercelTokenInput);
+                            setVercelTokenInput("");
+                            setVercelRevealed(null);
+                            await loadAll();
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : "Failed to connect Vercel.");
+                          }
+                        }}
+                        className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors cursor-pointer"
+                      >
+                        {integrations?.vercel.connected ? "Update Token" : "Connect"}
+                      </button>
+                      {integrations?.vercel.connected && (
+                        <button
+                          onClick={async () => {
+                            await webApi.disconnectIntegration("vercel");
+                            setVercelTokenInput("");
+                            setVercelRevealed(null);
+                            setVercelShowToken(false);
+                            await loadAll();
+                          }}
+                          className="h-8 px-3 rounded-lg border border-[#303735] bg-[#191D20] text-xs text-[#FCA5A5] hover:border-[#5B212A] cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
+                    <div className="pt-3 border-t border-[#303735]/80 space-y-2 text-[11px] text-[#A4AAA7]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono uppercase tracking-wider text-[10px] text-[#80DDB7]">
+                          How to get your Vercel Token
+                        </span>
+                        <a
+                          href="https://vercel.com/account/tokens"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono text-[10px] text-[#B9F4D5] hover:underline inline-flex items-center gap-1"
+                        >
+                          Open Vercel Tokens <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                      <ol className="list-decimal list-inside space-y-1 leading-relaxed text-[#A4AAA7]">
+                        <li>
+                          Click <span className="text-[#F4F5F2]">Open Vercel Tokens</span> above to go to your Vercel Account Tokens page.
+                        </li>
+                        <li>
+                          Click <span className="text-[#F4F5F2]">Create Token</span>, name it{" "}
+                          <span className="font-mono text-[#F4F5F2]">Campus Cloud</span>, and choose your scope (Full Account or Team).
+                        </li>
+                        <li>Set an expiration and click <span className="text-[#F4F5F2]">Create</span>.</li>
+                        <li>Copy the token immediately, paste it above, and click <span className="text-[#F4F5F2]">Connect</span>.</li>
+                      </ol>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
         </main>
       </div>
+
+      {/* Bottom Status Bar */}
+      <footer className="h-7 px-4 border-t border-[#303735]/80 bg-[#0D1012] flex items-center justify-between text-[11px] font-mono text-[#727B77] shrink-0">
+        <div className="flex items-center gap-3">
+          <span className="text-[#A4AAA7]">CAMPUS CLOUD WEB</span>
+          <span>·</span>
+          <span className="inline-flex items-center gap-1.5 text-[#80DDB7]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#80DDB7]" />
+            {isBrowserOnly ? "Browser Cloud" : "Connected"}
+          </span>
+        </div>
+        <div className="flex items-center gap-4">
+          <span>{projects.length} {projects.length === 1 ? "project" : "projects"}</span>
+          <span>{liveDomainsCount} live</span>
+        </div>
+      </footer>
     </div>
   );
 }

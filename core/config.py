@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     data_dir: Path = _default_data_dir()
     session_ttl_hours: int = 168  # 7 days
     metrics_interval_seconds: float = 2.0
+    google_client_id: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
     cors_origins: list[str] = [
         "http://127.0.0.1:4310",
         "http://localhost:4310",
