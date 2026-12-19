@@ -35,6 +35,38 @@ function inferLang(path: string): string {
   return m[ext] ?? "plaintext";
 }
 
+function flattenFilePaths(nodes: StudioTreeNode[]): string[] {
+  const out: string[] = [];
+  for (const n of nodes) {
+    if (n.type === "file") {
+      out.push(n.path);
+    } else if (n.children) {
+      out.push(...flattenFilePaths(n.children));
+    }
+  }
+  return out;
+}
+
+function pickEntryFile(paths: string[]): string | null {
+  const preferred = [
+    "src/App.tsx",
+    "src/App.jsx",
+    "src/main.tsx",
+    "src/main.jsx",
+    "index.html",
+    "app.py",
+    "main.py",
+    "server.js",
+    "index.js",
+    "package.json",
+    "README.md",
+  ];
+  for (const p of preferred) {
+    if (paths.includes(p)) return p;
+  }
+  return paths[0] ?? null;
+}
+
 export function WebStudioView({
   project,
   onBack,
@@ -131,45 +163,86 @@ export function WebStudioView({
     };
   }, [activeTab, saveTab]);
 
-  // Assemble live HTML/CSS/JS preview in browser
+  // Assemble live HTML/CSS/JS preview in browser (only reads files that exist in tree)
   const refreshPreview = useCallback(async (forceOpen = false) => {
     if (!previewOpen && !forceOpen) return;
+    const allPaths = new Set(flattenFilePaths(tree));
+    if (allPaths.size === 0) return;
+
     try {
+      const hasIndex = allPaths.has("index.html");
+      if (!hasIndex) {
+        setPreviewDoc(
+          "<html><body style='background:#070709;color:#b8b2a6;font-family:system-ui,sans-serif;padding:2rem;line-height:1.6;'>" +
+            "<h3 style='color:#f5f3ee;margin:0 0 0.5rem;'>No index.html found</h3>" +
+            "<p style='margin:0;font-size:13px;'>Click <strong>Deploy Public</strong> to build and publish this project on Vercel.</p>" +
+            "</body></html>"
+        );
+        return;
+      }
+
       const htmlTab = tabs.find((t) => t.path === "index.html");
       const htmlRes = htmlTab
         ? { content: htmlTab.content }
         : await webApi.readFile(project.id, "index.html").catch(() => null);
-      if (!htmlRes) {
-        setPreviewDoc("<html><body style='background:#070709;color:#b8b2a6;font-family:sans-serif;padding:2rem;'>No index.html found for in-browser preview. Use Deploy Public for framework builds (React/Vite/Node/Next.js).</body></html>");
+      if (!htmlRes) return;
+
+      let html = htmlRes.content;
+
+      // Detect Vite/React/TS module entrypoints that cannot run raw inside about:srcdoc
+      if (/src\s*=\s*["']\/?src\/[^"']+\.(tsx|ts|jsx)["']/i.test(html)) {
+        setPreviewDoc(
+          "<html><body style='background:#070709;color:#b8b2a6;font-family:system-ui,sans-serif;padding:2rem;line-height:1.6;'>" +
+            "<div style='max-width:420px;border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:1.25rem;background:#101015;'>" +
+            "<div style='color:#38bdf8;font-size:11px;font-family:monospace;text-transform:uppercase;margin-bottom:0.5rem;'>Framework Build Required</div>" +
+            "<h3 style='color:#f5f3ee;margin:0 0 0.5rem;font-size:16px;'>" + project.name + "</h3>" +
+            "<p style='margin:0;font-size:13px;'>This project uses TypeScript/JSX modules (e.g. <code>/src/main.tsx</code>) which require a Vite build step before running in a browser.</p>" +
+            "<p style='margin:0.75rem 0 0;font-size:13px;color:#a7f3d0;'>Click <strong>Deploy Public</strong> above to build and publish it live on Vercel, or run it with Docker in CAMPUS CLOUD Desktop.</p>" +
+            "</div></body></html>"
+        );
         return;
       }
-      let html = htmlRes.content;
-      const cssTab = tabs.find((t) => t.path === "style.css" || t.path === "styles.css");
-      const cssRes = cssTab
-        ? { content: cssTab.content }
-        : (await webApi.readFile(project.id, "style.css").catch(() => null)) ??
-          (await webApi.readFile(project.id, "styles.css").catch(() => null));
-      if (cssRes) {
-        html = html.replace("</head>", `<style>${cssRes.content}</style></head>`);
+
+      for (const cssName of ["style.css", "styles.css"]) {
+        if (!allPaths.has(cssName)) continue;
+        const cssTab = tabs.find((t) => t.path === cssName);
+        const cssRes = cssTab
+          ? { content: cssTab.content }
+          : await webApi.readFile(project.id, cssName).catch(() => null);
+        if (cssRes) {
+          html = html.replace("</head>", `<style>${cssRes.content}</style></head>`);
+        }
       }
-      const jsTab = tabs.find((t) => t.path === "app.js");
-      const jsRes = jsTab ? { content: jsTab.content } : await webApi.readFile(project.id, "app.js").catch(() => null);
-      if (jsRes) {
-        html = html.replace("</body>", `<script>${jsRes.content}</script></body>`);
+
+      if (allPaths.has("app.js")) {
+        const jsTab = tabs.find((t) => t.path === "app.js");
+        const jsRes = jsTab
+          ? { content: jsTab.content }
+          : await webApi.readFile(project.id, "app.js").catch(() => null);
+        if (jsRes) {
+          html = html.replace("</body>", `<script>${jsRes.content}</script></body>`);
+        }
       }
+
       setPreviewDoc(html);
     } catch {
       // ignore
     }
-  }, [project.id, previewOpen, tabs]);
+  }, [project.id, project.name, previewOpen, tabs, tree]);
 
   const handleRun = useCallback(async () => {
     if (activeTab?.dirty) {
       await saveTab(activeTab);
     }
+    if (!activeTab) {
+      const entry = pickEntryFile(flattenFilePaths(tree));
+      if (entry) {
+        await openFile(entry).catch(() => {});
+      }
+    }
     setPreviewOpen(true);
     await refreshPreview(true);
-  }, [activeTab, saveTab, refreshPreview]);
+  }, [activeTab, saveTab, refreshPreview, tree, openFile]);
 
   const handleDeployPublic = useCallback(async () => {
     setDeploying(true);
