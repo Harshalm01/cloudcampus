@@ -510,80 +510,7 @@ export const browserWebStore = {
       );
     }
 
-    // 2. For GitHub-imported repos, also fetch & upload any missing binary/asset/remaining files
-    // directly via /v2/files so the /v13/deployments JSON payload stays tiny (never hits 10mb limit).
-    if (proj.repo_full_name) {
-      const ghToken = browserWebStore.integrations().github.token;
-      const ghHeaders: Record<string, string> = { Accept: "application/vnd.github+json" };
-      if (ghToken) ghHeaders.Authorization = `Bearer ${ghToken}`;
-      const branch = proj.branch || "main";
-      try {
-        const treeRes = await fetch(
-          `https://api.github.com/repos/${proj.repo_full_name}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
-          { headers: ghHeaders }
-        );
-        if (treeRes.ok) {
-          const treeData = (await treeRes.json()) as {
-            tree?: { path: string; type: string; size?: number; sha?: string }[];
-          };
-          const skipDirs = ["node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "__pycache__/"];
-          const skipFiles = /(^|\/)(bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|.*\.tsbuildinfo)$/i;
-          const existingSet = new Set(Object.keys(projFiles));
-          const missing = (treeData.tree ?? []).filter(
-            (item) =>
-              item.type === "blob" &&
-              Boolean(item.sha) &&
-              (item.size ?? 0) < 10_000_000 &&
-              !existingSet.has(item.path) &&
-              !skipDirs.some((d) => item.path.startsWith(d) || item.path.includes(`/${d}`)) &&
-              !skipFiles.test(item.path)
-          );
-
-          const batchSize = 6;
-          for (let i = 0; i < missing.length; i += batchSize) {
-            const batch = missing.slice(i, i + batchSize);
-            await Promise.all(
-              batch.map(async (item) => {
-                try {
-                  const blobRes = await fetch(
-                    `https://api.github.com/repos/${proj.repo_full_name}/git/blobs/${item.sha}`,
-                    { headers: ghHeaders }
-                  );
-                  if (!blobRes.ok) return;
-                  const blob = (await blobRes.json()) as { content?: string; encoding?: string };
-                  if (blob.content && blob.encoding === "base64") {
-                    const clean = blob.content.replace(/\s+/g, "");
-                    const binStr = atob(clean);
-                    const bytes = new Uint8Array(binStr.length);
-                    for (let j = 0; j < binStr.length; j++) bytes[j] = binStr.charCodeAt(j);
-                    const ref = await uploadToVercel(bytes);
-                    fileRefs.push({ file: item.path, sha: ref.sha, size: ref.size });
-                  }
-                } catch {
-                  // skip individual unreadable blob
-                }
-              })
-            );
-          }
-        }
-      } catch {
-        // proceed with Web Studio files if GitHub asset sync fails
-      }
-    }
-
-    const rawName = (customName && customName.trim()) ? customName.trim() : proj.name;
-    const slug = rawName
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "campuscloud-app";
-
-    const payload: Record<string, unknown> = {
-      name: slug,
-      files: fileRefs,
-    };
-    // If the project has a root index.html without a Vite/Next/React build script,
-    // tell Vercel to serve the root directory "." so a sibling public/ folder doesn't cause 404.
+    // Determine up front whether this is a root static site (index.html at root, no Vite/Next build)
     const pkgText = projFiles["package.json"];
     const hasRootIndex = "index.html" in projFiles;
     let hasFrameworkBuild = false;
@@ -602,7 +529,94 @@ export const browserWebStore = {
         // ignore invalid package.json
       }
     }
-    if (hasRootIndex && !hasFrameworkBuild) {
+    const isRootStaticSite = hasRootIndex && !hasFrameworkBuild;
+
+    // 2. For GitHub-imported repos, also fetch & upload any missing binary/asset/remaining files
+    // directly via /v2/files using raw binary download (supports videos & images > 1 MB up to 25 MB).
+    if (proj.repo_full_name) {
+      const ghToken = browserWebStore.integrations().github.token;
+      const ghHeaders: Record<string, string> = { Accept: "application/vnd.github+json" };
+      const ghRawHeaders: Record<string, string> = { Accept: "application/vnd.github.raw+json" };
+      if (ghToken) {
+        ghHeaders.Authorization = `Bearer ${ghToken}`;
+        ghRawHeaders.Authorization = `Bearer ${ghToken}`;
+      }
+      const branch = proj.branch || "main";
+      try {
+        const treeRes = await fetch(
+          `https://api.github.com/repos/${proj.repo_full_name}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+          { headers: ghHeaders }
+        );
+        if (treeRes.ok) {
+          const treeData = (await treeRes.json()) as {
+            tree?: { path: string; type: string; size?: number; sha?: string }[];
+          };
+          const skipDirs = ["node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "__pycache__/"];
+          const skipFiles = /(^|\/)(bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|.*\.tsbuildinfo)$/i;
+          const existingSet = new Set(Object.keys(projFiles));
+          const missing = (treeData.tree ?? []).filter(
+            (item) =>
+              item.type === "blob" &&
+              Boolean(item.sha) &&
+              (item.size ?? 0) < 25_000_000 &&
+              !existingSet.has(item.path) &&
+              !skipDirs.some((d) => item.path.startsWith(d) || item.path.includes(`/${d}`)) &&
+              !skipFiles.test(item.path)
+          );
+
+          const batchSize = 6;
+          for (let i = 0; i < missing.length; i += batchSize) {
+            const batch = missing.slice(i, i + batchSize);
+            await Promise.all(
+              batch.map(async (item) => {
+                try {
+                  const blobRes = await fetch(
+                    `https://api.github.com/repos/${proj.repo_full_name}/git/blobs/${item.sha}`,
+                    { headers: ghRawHeaders }
+                  );
+                  if (!blobRes.ok) return;
+                  const buf = await blobRes.arrayBuffer();
+                  if (buf.byteLength === 0) return;
+                  const ref = await uploadToVercel(new Uint8Array(buf));
+                  fileRefs.push({ file: item.path, sha: ref.sha, size: ref.size });
+                } catch {
+                  // skip individual unreadable blob
+                }
+              })
+            );
+          }
+        }
+      } catch {
+        // proceed with Web Studio files if GitHub asset sync fails
+      }
+    }
+
+    // For root static sites, also expose public/* files at /* (reusing the same SHA — zero extra upload!)
+    if (isRootStaticSite) {
+      const existingPaths = new Set(fileRefs.map((r) => r.file));
+      for (const ref of [...fileRefs]) {
+        if (ref.file.startsWith("public/")) {
+          const stripped = ref.file.slice("public/".length);
+          if (stripped && !existingPaths.has(stripped)) {
+            fileRefs.push({ file: stripped, sha: ref.sha, size: ref.size });
+            existingPaths.add(stripped);
+          }
+        }
+      }
+    }
+
+    const rawName = (customName && customName.trim()) ? customName.trim() : proj.name;
+    const slug = rawName
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "campuscloud-app";
+
+    const payload: Record<string, unknown> = {
+      name: slug,
+      files: fileRefs,
+    };
+    if (isRootStaticSite) {
       payload.projectSettings = {
         framework: null,
         buildCommand: "",

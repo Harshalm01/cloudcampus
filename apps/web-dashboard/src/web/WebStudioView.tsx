@@ -9,6 +9,8 @@ import { AssetsDrawer } from "./components/AssetsDrawer";
 import { SnippetsDrawer } from "./components/SnippetsDrawer";
 import { DeployReceiptToast } from "./components/DeployReceiptToast";
 import { StudioDock } from "./components/StudioDock";
+import { DeployPipelineRadar } from "./components/DeployPipelineRadar";
+import { MintConfettiBurst } from "./components/MintConfettiBurst";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -111,6 +113,7 @@ export function WebStudioView({
   const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "snippets" | null>(null);
   const [deployReceipt, setDeployReceipt] = useState<{ url: string; durationSec: number } | null>(null);
+  const [confettiActive, setConfettiActive] = useState(false);
   const deployStartRef = useRef<number>(0);
   const [envOpen, setEnvOpen] = useState(false);
   const [envVars, setEnvVars] = useState<{ key: string; value: string; is_secret: boolean }[]>([]);
@@ -385,6 +388,7 @@ export function WebStudioView({
             }
             if (ref.status === "ready") {
               setDeployMsg("Public deployment ready");
+              setConfettiActive(true);
               const finalUrl = ref.url || dep.url || publicUrl;
               if (finalUrl) {
                 setDeployReceipt({
@@ -464,7 +468,7 @@ export function WebStudioView({
             </button>
 
             {ghMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-64 rounded-xl border border-[#303735] bg-[#111416] shadow-2xl z-50 overflow-hidden text-xs font-sans">
+              <div className="absolute right-0 mt-1.5 w-64 rounded-xl border border-[#303735] bg-[#111416] shadow-2xl z-50 overflow-hidden text-xs font-sans cc-menu-pop">
                 <div className="px-3 py-2.5 border-b border-[#303735] bg-[#090B0C]">
                   <div className="text-[10px] font-mono uppercase tracking-wider text-[#727B77]">
                     Current Repository
@@ -553,7 +557,7 @@ export function WebStudioView({
       </div>
 
       {envOpen && (
-        <div className="px-4 py-3 border-b border-[#303735] bg-[#111416] space-y-2.5 shrink-0 animate-view-enter">
+        <div className="px-4 py-3 border-b border-[#303735] bg-[#111416] space-y-2.5 shrink-0 cc-panel-expand">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-mono text-[#B9F4D5] uppercase tracking-wider text-[11px]">
               Environment Variables · {project.name}
@@ -655,7 +659,7 @@ export function WebStudioView({
       )}
 
       {deployPromptOpen && (
-        <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2.5 shrink-0 animate-view-enter">
+        <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2.5 shrink-0 cc-panel-expand">
           <span className="text-xs font-mono text-[#B9F4D5]">
             Website name (optional):
           </span>
@@ -701,7 +705,7 @@ export function WebStudioView({
       )}
 
       {ghModal && (
-        <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2 shrink-0">
+        <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2 shrink-0 cc-panel-expand">
           <span className="text-xs font-mono text-[#B9F4D5]">
             {ghModal === "push"
               ? `Push to ${repoName ?? "repo"} (${branchName}):`
@@ -1045,19 +1049,20 @@ export function WebStudioView({
       </div>
 
       {logsOpen && (
-        <div className="h-44 border-t border-white/[0.08] bg-[#0B0B0F] flex flex-col shrink-0">
-          <div className="h-8 px-3 border-b border-white/[0.08] flex items-center justify-between text-[11px] font-mono text-[#B8B2A6]">
+        <div className="h-52 border-t border-[#303735]/80 bg-[#0B0B0F] flex flex-col shrink-0 cc-panel-expand">
+          <div className="h-8 px-3 border-b border-[#303735]/80 flex items-center justify-between text-[11px] font-mono text-[#A4AAA7]">
             <span>
               Deployment Logs {deployStatus ? `· ${deployStatus.toUpperCase()}` : ""}
             </span>
             <button
               type="button"
               onClick={() => setLogsOpen(false)}
-              className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer"
+              className="text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
+          <DeployPipelineRadar status={deployStatus} />
           <pre className="flex-1 overflow-y-auto p-3 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed">
             {deployLogs.length > 0 ? deployLogs.join("\n") : "Waiting for deployment logs..."}
           </pre>
@@ -1084,6 +1089,10 @@ export function WebStudioView({
           }}
           onClose={() => setDeployReceipt(null)}
         />
+      )}
+
+      {confettiActive && (
+        <MintConfettiBurst onDone={() => setConfettiActive(false)} />
       )}
     </div>
   );
