@@ -31,6 +31,7 @@ function relativeTime(iso: string): string {
 
 export function CommitHistoryDrawer({ repoFullName, branch, onClose }: CommitHistoryDrawerProps) {
   const [commits, setCommits] = useState<CommitItem[]>([]);
+  const [resolvedBranch, setResolvedBranch] = useState<string>(branch);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedSha, setCopiedSha] = useState<string | null>(null);
@@ -43,13 +44,30 @@ export function CommitHistoryDrawer({ repoFullName, branch, onClose }: CommitHis
       const token = browserWebStore.integrations().github.token;
       const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
       if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch(
-        `https://api.github.com/repos/${repoFullName}/commits?sha=${encodeURIComponent(branch)}&per_page=20`,
+
+      let targetBranch = branch || "main";
+      let res = await fetch(
+        `https://api.github.com/repos/${repoFullName}/commits?sha=${encodeURIComponent(targetBranch)}&per_page=20`,
         { headers }
       );
-      if (!res.ok) {
-        throw new Error(`Could not load commits (${res.status}). Check your GitHub token.`);
+      // If active branch doesn't exist (404), fall back to the repo's default branch.
+      if (res.status === 404) {
+        const repoRes = await fetch(`https://api.github.com/repos/${repoFullName}`, { headers });
+        if (repoRes.ok) {
+          const repoInfo = (await repoRes.json()) as { default_branch?: string };
+          if (repoInfo.default_branch && repoInfo.default_branch !== targetBranch) {
+            targetBranch = repoInfo.default_branch;
+            res = await fetch(
+              `https://api.github.com/repos/${repoFullName}/commits?sha=${encodeURIComponent(targetBranch)}&per_page=20`,
+              { headers }
+            );
+          }
+        }
       }
+      if (!res.ok) {
+        throw new Error(`Could not load commits (${res.status}). Check your GitHub token or branch.`);
+      }
+      setResolvedBranch(targetBranch);
       const data = (await res.json()) as CommitItem[];
       setCommits(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -103,7 +121,7 @@ export function CommitHistoryDrawer({ repoFullName, branch, onClose }: CommitHis
         <div className="px-3 py-2 border-b border-[#303735]/60 bg-[#111416] text-[10px] font-mono text-[#A4AAA7] flex items-center justify-between">
           <span className="truncate">{repoFullName}</span>
           <span className="px-1.5 py-0.5 rounded bg-[#162922] text-[#B9F4D5] shrink-0 ml-2">
-            {branch}
+            {resolvedBranch}
           </span>
         </div>
       )}

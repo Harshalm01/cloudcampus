@@ -541,12 +541,29 @@ export const browserWebStore = {
         ghHeaders.Authorization = `Bearer ${ghToken}`;
         ghRawHeaders.Authorization = `Bearer ${ghToken}`;
       }
-      const branch = proj.branch || "main";
+      let branch = proj.branch || "main";
       try {
-        const treeRes = await fetch(
+        let treeRes = await fetch(
           `https://api.github.com/repos/${proj.repo_full_name}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
           { headers: ghHeaders }
         );
+        // If active branch doesn't exist (e.g. deleted/unpushed test branch), fall back to repo default_branch.
+        if (!treeRes.ok && treeRes.status === 404) {
+          const repoRes = await fetch(
+            `https://api.github.com/repos/${proj.repo_full_name}`,
+            { headers: ghHeaders }
+          );
+          if (repoRes.ok) {
+            const repoInfo = (await repoRes.json()) as { default_branch?: string };
+            if (repoInfo.default_branch && repoInfo.default_branch !== branch) {
+              branch = repoInfo.default_branch;
+              treeRes = await fetch(
+                `https://api.github.com/repos/${proj.repo_full_name}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+                { headers: ghHeaders }
+              );
+            }
+          }
+        }
         if (treeRes.ok) {
           const treeData = (await treeRes.json()) as {
             tree?: { path: string; type: string; size?: number; sha?: string }[];

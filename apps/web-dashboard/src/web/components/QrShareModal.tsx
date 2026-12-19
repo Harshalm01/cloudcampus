@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Download, ExternalLink, Printer, X } from "lucide-react";
+import { Award, Check, Copy, Download, ExternalLink, Printer, X } from "lucide-react";
 
 interface QrShareModalProps {
   url: string;
   projectName: string;
+  onOpenCertificate?: () => void;
   onClose: () => void;
 }
 
-export function QrShareModal({ url, projectName, onClose }: QrShareModalProps) {
+export function QrShareModal({ url, projectName, onOpenCertificate, onClose }: QrShareModalProps) {
   const [printKey, setPrintKey] = useState(0);
   const [printing, setPrinting] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -150,6 +151,16 @@ export function QrShareModal({ url, projectName, onClose }: QrShareModalProps) {
                 Open
               </a>
             </div>
+
+            {onOpenCertificate && (
+              <button
+                type="button"
+                onClick={onOpenCertificate}
+                className="w-full h-8 mt-2 rounded-lg bg-[#162922] text-[#B9F4D5] hover:bg-[#090B0C] font-mono text-[10px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Award className="w-3 h-3" /> Generate Launch Certificate
+              </button>
+            )}
 
             {/* Perforated Footer & Reprint */}
             <div className="mt-4 pt-2.5 border-t border-dashed border-[#090B0C]/25 flex items-center justify-between text-[10px] font-mono text-[#090B0C]/60">

@@ -1,10 +1,11 @@
-import { CheckCircle2, ExternalLink, Printer, X } from "lucide-react";
+import { Award, CheckCircle2, ExternalLink, Printer, X } from "lucide-react";
 
 interface DeployReceiptToastProps {
   projectName: string;
   url: string;
   durationSec: number;
   onPrintQr: () => void;
+  onOpenCertificate?: () => void;
   onClose: () => void;
 }
 
@@ -13,6 +14,7 @@ export function DeployReceiptToast({
   url,
   durationSec,
   onPrintQr,
+  onOpenCertificate,
   onClose,
 }: DeployReceiptToastProps) {
   return (
@@ -66,6 +68,15 @@ export function DeployReceiptToast({
               <ExternalLink className="w-3.5 h-3.5 text-[#80DDB7]" /> Open Live
             </a>
           </div>
+          {onOpenCertificate && (
+            <button
+              type="button"
+              onClick={onOpenCertificate}
+              className="w-full h-8 rounded-lg border border-[#80DDB7]/40 bg-[#162922] hover:bg-[#1E352D] text-[#B9F4D5] text-[11px] font-mono font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Award className="w-3.5 h-3.5" /> Launch Certificate (PNG)
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -11,6 +11,7 @@ import { DeployReceiptToast } from "./components/DeployReceiptToast";
 import { StudioDock } from "./components/StudioDock";
 import { DeployPipelineRadar } from "./components/DeployPipelineRadar";
 import { MintConfettiBurst } from "./components/MintConfettiBurst";
+import { DeployCertificateModal } from "./components/DeployCertificateModal";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -109,6 +110,7 @@ export function WebStudioView({
     project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
   );
   const [qrOpen, setQrOpen] = useState(false);
+  const [certOpen, setCertOpen] = useState(false);
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "snippets" | null>(null);
@@ -1073,6 +1075,10 @@ export function WebStudioView({
         <QrShareModal
           url={publicUrl}
           projectName={project.name}
+          onOpenCertificate={() => {
+            setQrOpen(false);
+            setCertOpen(true);
+          }}
           onClose={() => setQrOpen(false)}
         />
       )}
@@ -1087,7 +1093,21 @@ export function WebStudioView({
             setDeployReceipt(null);
             setQrOpen(true);
           }}
+          onOpenCertificate={() => {
+            setPublicUrl(deployReceipt.url);
+            setDeployReceipt(null);
+            setCertOpen(true);
+          }}
           onClose={() => setDeployReceipt(null)}
+        />
+      )}
+
+      {certOpen && publicUrl && (
+        <DeployCertificateModal
+          projectName={project.name}
+          url={publicUrl}
+          framework={project.framework}
+          onClose={() => setCertOpen(false)}
         />
       )}
 
