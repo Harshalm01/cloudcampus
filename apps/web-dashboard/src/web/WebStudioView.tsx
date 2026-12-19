@@ -1,10 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, KeyRound, Loader2, Play, Plus, QrCode, RefreshCw, Rocket, Save, Sparkles, Trash2, Upload, Wrench, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, GitCommitHorizontal, Image as ImageIcon, KeyRound, Loader2, Monitor, Palette, Play, Plus, QrCode, RefreshCw, Rocket, Save, Smartphone, Tablet, Trash2, Upload, X } from "lucide-react";
 import { FileExplorer } from "../studio/components/FileExplorer";
 import type { StudioTreeNode } from "../studio/services/studioApi";
 import { webApi, type WebProjectItem } from "./services/webApi";
-import { AiAssistantPanel } from "./components/AiAssistantPanel";
 import { QrShareModal } from "./components/QrShareModal";
+import { CommitHistoryDrawer } from "./components/CommitHistoryDrawer";
+import { AssetsDrawer } from "./components/AssetsDrawer";
+import { SnippetsDrawer } from "./components/SnippetsDrawer";
+import { DeployReceiptToast } from "./components/DeployReceiptToast";
+import { StudioDock } from "./components/StudioDock";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -103,8 +107,11 @@ export function WebStudioView({
     project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
   );
   const [qrOpen, setQrOpen] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
+  const [explorerOpen, setExplorerOpen] = useState(true);
+  const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
+  const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "snippets" | null>(null);
+  const [deployReceipt, setDeployReceipt] = useState<{ url: string; durationSec: number } | null>(null);
+  const deployStartRef = useRef<number>(0);
   const [envOpen, setEnvOpen] = useState(false);
   const [envVars, setEnvVars] = useState<{ key: string; value: string; is_secret: boolean }[]>([]);
   const [envReveal, setEnvReveal] = useState<Record<number, boolean>>({});
@@ -339,6 +346,8 @@ export function WebStudioView({
     const stamp = () => new Date().toLocaleTimeString();
     setDeploying(true);
     setDeployError(null);
+    setDeployReceipt(null);
+    deployStartRef.current = Date.now();
     setDeployStatus("uploading");
     setLogsOpen(true);
     setDeployMsg("Uploading files to Vercel...");
@@ -376,6 +385,13 @@ export function WebStudioView({
             }
             if (ref.status === "ready") {
               setDeployMsg("Public deployment ready");
+              const finalUrl = ref.url || dep.url || publicUrl;
+              if (finalUrl) {
+                setDeployReceipt({
+                  url: finalUrl,
+                  durationSec: Math.max(1, Math.round((Date.now() - deployStartRef.current) / 1000)),
+                });
+              }
             } else {
               setDeployError("Vercel build failed. See Deployment Logs below.");
             }
@@ -498,6 +514,17 @@ export function WebStudioView({
                       New Branch in {repoName ? repoName.split("/").pop() : "repo"}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGhMenuOpen(false);
+                      setRightDrawer("commits");
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-[#F4F5F2] hover:bg-[#191D20] flex items-center gap-2 cursor-pointer"
+                  >
+                    <GitCommitHorizontal className="w-3.5 h-3.5 text-[#B9F4D5] shrink-0" />
+                    <span className="truncate">Commit History &amp; Graph</span>
+                  </button>
                 </div>
               </div>
             )}
@@ -552,15 +579,26 @@ export function WebStudioView({
             <KeyRound className="w-3.5 h-3.5 text-[#80DDB7]" /> Env
           </button>
           <button
-            onClick={() => setAiOpen((v) => !v)}
+            onClick={() => setRightDrawer((d) => (d === "assets" ? null : "assets"))}
             className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
-              aiOpen
+              rightDrawer === "assets"
                 ? "bg-[#162922] border-[#80DDB7]/60 text-[#B9F4D5]"
                 : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
             }`}
-            title="AI Code Assistant"
+            title="Images & SVG Assets"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#B9F4D5]" /> AI
+            <ImageIcon className="w-3.5 h-3.5 text-[#80DDB7]" /> Assets
+          </button>
+          <button
+            onClick={() => setRightDrawer((d) => (d === "snippets" ? null : "snippets"))}
+            className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
+              rightDrawer === "snippets"
+                ? "bg-[#162922] border-[#80DDB7]/60 text-[#B9F4D5]"
+                : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
+            }`}
+            title="Color Tokens & UI Snippets"
+          >
+            <Palette className="w-3.5 h-3.5 text-[#B9F4D5]" /> Snippets
           </button>
           {publicUrl && (
             <button
@@ -801,7 +839,8 @@ export function WebStudioView({
       )}
 
       {/* Main Split: Explorer | Monaco | Browser Preview */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {explorerOpen && (
         <div className="w-60 bg-[#0D0D10] border-r border-white/[0.08] shrink-0 overflow-hidden">
           <FileExplorer
             workspace={project.name}
@@ -825,6 +864,7 @@ export function WebStudioView({
             onRefresh={loadTree}
           />
         </div>
+        )}
 
         <div className="flex-1 flex flex-col min-w-0">
           <div className="h-9 bg-[#0D0D10] border-b border-white/[0.08] flex items-center overflow-x-auto shrink-0">
@@ -885,9 +925,33 @@ export function WebStudioView({
         </div>
 
         {previewOpen && (
-          <div className="w-[38%] border-l border-[#303735]/80 flex flex-col bg-[#090B0C] shrink-0">
+          <div className="w-[40%] border-l border-[#303735]/80 flex flex-col bg-[#090B0C] shrink-0">
             <div className="h-9 px-3 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-2 text-xs font-mono">
-              <span className="text-[#A4AAA7] truncate">In-Browser Live Preview</span>
+              <div className="flex items-center gap-1 rounded border border-[#303735] p-0.5">
+                {([
+                  { id: "desktop", icon: Monitor, title: "Desktop View" },
+                  { id: "tablet", icon: Tablet, title: "Tablet View" },
+                  { id: "mobile", icon: Smartphone, title: "Mobile View" },
+                ] as const).map((dv) => {
+                  const Icon = dv.icon;
+                  return (
+                    <button
+                      key={dv.id}
+                      type="button"
+                      title={dv.title}
+                      onClick={() => setDeviceMode(dv.id)}
+                      className={`p-1 rounded cursor-pointer transition-colors ${
+                        deviceMode === dv.id
+                          ? "bg-[#162922] text-[#B9F4D5]"
+                          : "text-[#727B77] hover:text-[#F4F5F2]"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="flex items-center gap-1.5 shrink-0">
                 {publicUrl && (
                   <div className="flex items-center rounded border border-[#303735] overflow-hidden text-[10px]">
@@ -935,36 +999,109 @@ export function WebStudioView({
                 </button>
               </div>
             </div>
-            {previewMode === "live" && publicUrl ? (
-              <iframe
-                key={publicUrl}
-                title="Live Deployed Preview"
-                src={publicUrl}
-                className="flex-1 w-full bg-[#090B0C]"
-              />
-            ) : (
-              <iframe
-                title="Web Mode Preview"
-                sandbox="allow-scripts"
-                srcDoc={
-                  previewDoc ||
-                  "<html><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#090b0c;color:#727b77;font-family:monospace;font-size:12px;'>Loading preview...</body></html>"
-                }
-                className="flex-1 w-full bg-[#090B0C]"
-              />
-            )}
+
+            {/* Animated Morphing Device Bezel Frame */}
+            <div className="flex-1 flex items-center justify-center bg-[#090B0C] overflow-hidden p-2">
+              <div
+                className={`flex flex-col overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  deviceMode === "mobile"
+                    ? "w-[290px] h-[94%] rounded-[36px] border-[8px] border-[#22272A] shadow-2xl bg-[#090B0C]"
+                    : deviceMode === "tablet"
+                      ? "w-[88%] max-w-[440px] h-[92%] rounded-[24px] border-[6px] border-[#22272A] shadow-2xl bg-[#090B0C]"
+                      : "w-full h-full rounded-none border-0"
+                }`}
+              >
+                {deviceMode === "mobile" && (
+                  <div className="h-6 bg-[#090B0C] flex items-center justify-center shrink-0">
+                    <div className="w-20 h-3.5 rounded-full bg-[#191D20] border border-[#303735]" />
+                  </div>
+                )}
+
+                {previewMode === "live" && publicUrl ? (
+                  <iframe
+                    key={publicUrl}
+                    title="Live Deployed Preview"
+                    src={publicUrl}
+                    className="flex-1 w-full bg-[#090B0C]"
+                  />
+                ) : (
+                  <iframe
+                    title="Web Mode Preview"
+                    sandbox="allow-scripts"
+                    srcDoc={
+                      previewDoc ||
+                      "<html><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#090b0c;color:#727b77;font-family:monospace;font-size:12px;'>Loading preview...</body></html>"
+                    }
+                    className="flex-1 w-full bg-[#090B0C]"
+                  />
+                )}
+
+                {deviceMode === "mobile" && (
+                  <div className="h-4 bg-[#090B0C] flex items-center justify-center shrink-0">
+                    <div className="w-20 h-1 rounded-full bg-[#303735]" />
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
-        {aiOpen && (
-          <AiAssistantPanel
-            activeFilePath={activeTab?.path ?? null}
-            activeFileContent={activeTab?.content ?? ""}
-            deployLogs={deployLogs}
-            initialPrompt={aiInitialPrompt}
-            onClearInitialPrompt={() => setAiInitialPrompt(null)}
-            onClose={() => setAiOpen(false)}
+
+        {rightDrawer === "commits" && (
+          <CommitHistoryDrawer
+            repoFullName={repoName}
+            branch={branchName}
+            onClose={() => setRightDrawer(null)}
           />
         )}
+
+        {rightDrawer === "assets" && (
+          <AssetsDrawer
+            existingPaths={flattenFilePaths(tree)}
+            onUploadFile={async (path, content) => {
+              await webApi.writeFile(project.id, path, content);
+              await loadTree();
+            }}
+            onClose={() => setRightDrawer(null)}
+          />
+        )}
+
+        {rightDrawer === "snippets" && (
+          <SnippetsDrawer
+            hasActiveFile={Boolean(activeTab)}
+            onInsert={(code) => {
+              if (!activeTab) return;
+              const nextContent = `${activeTab.content}${activeTab.content.endsWith("\n") ? "" : "\n"}\n${code}\n`;
+              setTabs((prev) =>
+                prev.map((t) =>
+                  t.path === activeTab.path
+                    ? { ...t, content: nextContent, dirty: true }
+                    : t
+                )
+              );
+            }}
+            onClose={() => setRightDrawer(null)}
+          />
+        )}
+        <StudioDock
+          explorerOpen={explorerOpen}
+          previewOpen={previewOpen}
+          envOpen={envOpen}
+          rightDrawer={rightDrawer}
+          hasPublicUrl={Boolean(publicUrl)}
+          onToggleExplorer={() => setExplorerOpen((v) => !v)}
+          onTogglePreview={() => setPreviewOpen((v) => !v)}
+          onToggleEnv={async () => {
+            const next = !envOpen;
+            setEnvOpen(next);
+            if (next) {
+              setEnvMsg(null);
+              const res = await webApi.envVars(project.id).catch(() => ({ items: [] }));
+              setEnvVars(res.items);
+            }
+          }}
+          onToggleDrawer={(d) => setRightDrawer((cur) => (cur === d ? null : d))}
+          onOpenQr={() => setQrOpen(true)}
+        />
       </div>
 
       {logsOpen && (
@@ -973,27 +1110,13 @@ export function WebStudioView({
             <span>
               Deployment Logs {deployStatus ? `· ${deployStatus.toUpperCase()}` : ""}
             </span>
-            <div className="flex items-center gap-2">
-              {deployLogs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAiOpen(true);
-                    setAiInitialPrompt("Diagnose this Vercel build error and tell me the exact fix.");
-                  }}
-                  className="h-6 px-2 rounded bg-[#162922] border border-[#80DDB7]/40 text-[#B9F4D5] text-[10px] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Wrench className="w-3 h-3" /> Fix with AI
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setLogsOpen(false)}
-                className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setLogsOpen(false)}
+              className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
           <pre className="flex-1 overflow-y-auto p-3 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed">
             {deployLogs.length > 0 ? deployLogs.join("\n") : "Waiting for deployment logs..."}
@@ -1006,6 +1129,20 @@ export function WebStudioView({
           url={publicUrl}
           projectName={project.name}
           onClose={() => setQrOpen(false)}
+        />
+      )}
+
+      {deployReceipt && (
+        <DeployReceiptToast
+          projectName={project.name}
+          url={deployReceipt.url}
+          durationSec={deployReceipt.durationSec}
+          onPrintQr={() => {
+            setPublicUrl(deployReceipt.url);
+            setDeployReceipt(null);
+            setQrOpen(true);
+          }}
+          onClose={() => setDeployReceipt(null)}
         />
       )}
     </div>

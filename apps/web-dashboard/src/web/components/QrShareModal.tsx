@@ -51,9 +51,10 @@ export function QrShareModal({ url, projectName, onClose }: QrShareModalProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm relative"
+        className="w-full max-w-sm relative cc-3d-stage"
         onClick={(e) => e.stopPropagation()}
       >
+        <div style={{ transform: "rotateX(7deg) rotateY(-4deg)", transformStyle: "preserve-3d" }}>
         {/* Thermal Printer Head / Slot */}
         <div className="relative z-20 rounded-2xl border border-[#303735] bg-[#191D20] px-5 pt-4 pb-3 shadow-2xl">
           <div className="flex items-center justify-between mb-3">
@@ -85,7 +86,7 @@ export function QrShareModal({ url, projectName, onClose }: QrShareModalProps) {
         <div className="relative z-10 -mt-1.5 mx-4 overflow-hidden">
           <div
             key={printKey}
-            className="bg-[#F4F5F2] text-[#090B0C] rounded-b-xl px-5 pt-5 pb-4 shadow-2xl border-x border-[#D5D9D6] cc-qr-paper-print"
+            className="bg-[#F4F5F2] text-[#090B0C] rounded-b-xl px-5 pt-5 pb-4 shadow-2xl border-x border-[#D5D9D6] cc-qr-paper-curl"
           >
             {/* Ticket Header */}
             <div className="flex items-center justify-between border-b border-dashed border-[#090B0C]/25 pb-2.5 mb-4">
@@ -173,6 +174,7 @@ export function QrShareModal({ url, projectName, onClose }: QrShareModalProps) {
               backgroundRepeat: "repeat-x",
             }}
           />
+        </div>
         </div>
       </div>
     </div>

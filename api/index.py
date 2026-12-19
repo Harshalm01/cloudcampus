@@ -197,14 +197,12 @@ class handler(BaseHTTPRequestHandler):
         if path == "/api/v1/web/auth/config":
             google_id = os.environ.get("CAMPUSCLOUD_GOOGLE_CLIENT_ID", "").strip() or None
             smtp_host = os.environ.get("CAMPUSCLOUD_SMTP_HOST", "").strip()
-            ai_key = os.environ.get("CAMPUSCLOUD_GEMINI_API_KEY", "").strip()
             self._send_json(
                 200,
                 {
                     "google_enabled": bool(google_id),
                     "google_client_id": google_id,
                     "smtp_enabled": bool(smtp_host),
-                    "ai_enabled": bool(ai_key),
                 },
             )
             return
@@ -356,77 +354,6 @@ class handler(BaseHTTPRequestHandler):
                 {"token": token, "username": name, "email": email, "expires_at": expires_at},
                 cookies=[session_cookie],
             )
-            return
-
-        if path == "/api/v1/web/ai/chat":
-            body = self._read_json()
-            prompt = str(body.get("prompt", "")).strip()
-            if not prompt:
-                self._send_json(400, {"detail": {"code": "EMPTY_PROMPT", "message": "Prompt cannot be empty."}})
-                return
-            api_key = os.environ.get("CAMPUSCLOUD_GEMINI_API_KEY", "").strip()
-            if not api_key:
-                self._send_json(
-                    503,
-                    {
-                        "detail": {
-                            "code": "AI_NOT_CONFIGURED",
-                            "message": "Set CAMPUSCLOUD_GEMINI_API_KEY in Vercel Environment Variables (or paste your own key in the AI panel).",
-                        }
-                    },
-                )
-                return
-
-            file_path = str(body.get("file_path") or "").strip()
-            file_content = str(body.get("file_content") or "")[:6000]
-            logs_list = body.get("logs") if isinstance(body.get("logs"), list) else []
-            logs_text = "\n".join(str(x) for x in logs_list[-30:])[:3000]
-
-            parts = [
-                "You are a concise, practical senior software engineer embedded inside CAMPUS CLOUD Web Studio.",
-                "Give short, clear, actionable answers with code snippets when helpful.",
-            ]
-            if file_path:
-                parts.append(f"Active file: {file_path}\n```\n{file_content}\n```")
-            if logs_text and any(k in prompt.lower() for k in ("error", "fail", "fix", "build")):
-                parts.append(f"Recent deployment logs:\n```\n{logs_text}\n```")
-            parts.append(f"User request: {prompt}")
-
-            gem_payload = json.dumps(
-                {"contents": [{"parts": [{"text": "\n\n".join(parts)}]}]}
-            ).encode("utf-8")
-            gem_url = (
-                "https://generativelanguage.googleapis.com/v1beta/models/"
-                f"gemini-3.8-flash:generateContent?key={urllib.parse.quote(api_key)}"
-            )
-            req = urllib.request.Request(
-                gem_url,
-                data=gem_payload,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=20) as resp:
-                    gem_data = json.loads(resp.read().decode("utf-8"))
-            except urllib.error.HTTPError as exc:
-                err_body = exc.read().decode("utf-8", errors="ignore")
-                try:
-                    msg = json.loads(err_body).get("error", {}).get("message") or err_body[:200]
-                except Exception:
-                    msg = err_body[:200] or str(exc)
-                self._send_json(502, {"detail": {"code": "AI_ERROR", "message": msg}})
-                return
-            except Exception as exc:
-                self._send_json(502, {"detail": {"code": "AI_ERROR", "message": str(exc)}})
-                return
-
-            cands = gem_data.get("candidates") or []
-            reply = ""
-            if cands:
-                reply = "".join(
-                    p.get("text", "") for p in (cands[0].get("content", {}).get("parts") or [])
-                )
-            self._send_json(200, {"reply": reply or "No response returned."})
             return
 
         self._send_json(404, {"detail": {"code": "NOT_FOUND", "message": f"No handler for {path}"}})

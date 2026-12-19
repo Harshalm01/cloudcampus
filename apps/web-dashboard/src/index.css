@@ -343,6 +343,144 @@
   animation: deployGlow 2.4s ease-in-out infinite;
 }
 
+/* Online Edition Accent Theme Studio */
+.cc-theme-root[data-cc-theme="amber"] {
+  --cc-accent: #FCD34D;
+  --cc-accent-2: #F59E0B;
+  --cc-accent-bg: #29200C;
+}
+
+.cc-theme-root[data-cc-theme="cyan"] {
+  --cc-accent: #67E8F9;
+  --cc-accent-2: #22D3EE;
+  --cc-accent-bg: #0C232A;
+}
+
+.cc-theme-root[data-cc-theme="ivory"] {
+  --cc-accent: #F4F5F2;
+  --cc-accent-2: #A4AAA7;
+  --cc-accent-bg: #22272A;
+}
+
+.cc-theme-root[data-cc-theme="amber"] .text-\[\#B9F4D5\],
+.cc-theme-root[data-cc-theme="amber"] .text-\[\#80DDB7\] {
+  color: var(--cc-accent) !important;
+}
+.cc-theme-root[data-cc-theme="amber"] .bg-\[\#B9F4D5\] {
+  background-color: var(--cc-accent) !important;
+}
+.cc-theme-root[data-cc-theme="amber"] .bg-\[\#162922\] {
+  background-color: var(--cc-accent-bg) !important;
+}
+.cc-theme-root[data-cc-theme="amber"] .bg-\[\#80DDB7\] {
+  background-color: var(--cc-accent-2) !important;
+}
+
+.cc-theme-root[data-cc-theme="cyan"] .text-\[\#B9F4D5\],
+.cc-theme-root[data-cc-theme="cyan"] .text-\[\#80DDB7\] {
+  color: var(--cc-accent) !important;
+}
+.cc-theme-root[data-cc-theme="cyan"] .bg-\[\#B9F4D5\] {
+  background-color: var(--cc-accent) !important;
+}
+.cc-theme-root[data-cc-theme="cyan"] .bg-\[\#162922\] {
+  background-color: var(--cc-accent-bg) !important;
+}
+.cc-theme-root[data-cc-theme="cyan"] .bg-\[\#80DDB7\] {
+  background-color: var(--cc-accent-2) !important;
+}
+
+.cc-theme-root[data-cc-theme="ivory"] .text-\[\#B9F4D5\],
+.cc-theme-root[data-cc-theme="ivory"] .text-\[\#80DDB7\] {
+  color: var(--cc-accent) !important;
+}
+.cc-theme-root[data-cc-theme="ivory"] .bg-\[\#B9F4D5\] {
+  background-color: var(--cc-accent) !important;
+}
+.cc-theme-root[data-cc-theme="ivory"] .bg-\[\#162922\] {
+  background-color: var(--cc-accent-bg) !important;
+}
+.cc-theme-root[data-cc-theme="ivory"] .bg-\[\#80DDB7\] {
+  background-color: var(--cc-accent-2) !important;
+}
+
+/* Magnetic Dock magnification */
+.cc-dock-item {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, border-color 160ms ease;
+}
+.cc-dock-item:hover {
+  transform: translateY(-6px) scale(1.18);
+}
+.cc-dock-item:active {
+  transform: translateY(-2px) scale(1.04);
+}
+
+/* 3D Developer-World Animations */
+.cc-3d-stage {
+  perspective: 1200px;
+}
+
+.cc-preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.cc-backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.cc-flip-180 {
+  transform: rotateY(180deg);
+}
+
+/* 3D Laptop Opening Lid Transition */
+@keyframes laptopLidOpen {
+  0% {
+    transform: perspective(1000px) rotateX(-92deg);
+    opacity: 0.4;
+  }
+  65% {
+    transform: perspective(1000px) rotateX(6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(1000px) rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+.cc-laptop-lid {
+  transform-origin: bottom center;
+  animation: laptopLidOpen 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 3D Thermal Printer Paper Curl */
+@keyframes qrPaperCurl {
+  0% {
+    transform: translateY(-100%) rotateX(-68deg);
+    opacity: 0.3;
+  }
+  30% {
+    transform: translateY(-60%) rotateX(-38deg);
+    opacity: 1;
+  }
+  65% {
+    transform: translateY(-18%) rotateX(-12deg);
+  }
+  88% {
+    transform: translateY(2%) rotateX(4deg);
+  }
+  100% {
+    transform: translateY(0%) rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+.cc-qr-paper-curl {
+  transform-origin: top center;
+  animation: qrPaperCurl 1.85s cubic-bezier(0.22, 0.85, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -1,0 +1,93 @@
+import {
+  Eye,
+  FolderTree,
+  GitCommitHorizontal,
+  Image as ImageIcon,
+  KeyRound,
+  Palette,
+  QrCode,
+} from "lucide-react";
+
+interface StudioDockProps {
+  explorerOpen: boolean;
+  previewOpen: boolean;
+  envOpen: boolean;
+  rightDrawer: "commits" | "assets" | "snippets" | null;
+  hasPublicUrl: boolean;
+  onToggleExplorer: () => void;
+  onTogglePreview: () => void;
+  onToggleEnv: () => void;
+  onToggleDrawer: (d: "commits" | "assets" | "snippets") => void;
+  onOpenQr: () => void;
+}
+
+export function StudioDock({
+  explorerOpen,
+  previewOpen,
+  envOpen,
+  rightDrawer,
+  hasPublicUrl,
+  onToggleExplorer,
+  onTogglePreview,
+  onToggleEnv,
+  onToggleDrawer,
+  onOpenQr,
+}: StudioDockProps) {
+  const items = [
+    { id: "explorer", label: "Explorer", icon: FolderTree, active: explorerOpen, onClick: onToggleExplorer },
+    { id: "preview", label: "Preview", icon: Eye, active: previewOpen, onClick: onTogglePreview },
+    { id: "env", label: "Env Vars", icon: KeyRound, active: envOpen, onClick: onToggleEnv },
+    { id: "assets", label: "Assets", icon: ImageIcon, active: rightDrawer === "assets", onClick: () => onToggleDrawer("assets") },
+    { id: "snippets", label: "Snippets", icon: Palette, active: rightDrawer === "snippets", onClick: () => onToggleDrawer("snippets") },
+    { id: "commits", label: "Commits", icon: GitCommitHorizontal, active: rightDrawer === "commits", onClick: () => onToggleDrawer("commits") },
+  ];
+
+  return (
+    <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-30">
+      <div className="pointer-events-auto flex items-center gap-1.5 px-2.5 py-2 rounded-2xl border border-[#303735] bg-[#111416]/92 backdrop-blur-md shadow-2xl">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={item.onClick}
+              title={item.label}
+              className={`cc-dock-item group relative w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer ${
+                item.active
+                  ? "bg-[#162922] border-[#80DDB7]/60 text-[#B9F4D5]"
+                  : "bg-[#191D20] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {item.active && (
+                <span className="absolute -bottom-1 w-1.5 h-1.5 rounded-full bg-[#B9F4D5]" />
+              )}
+              <span className="pointer-events-none absolute -top-8 px-2 py-0.5 rounded-md bg-[#090B0C] border border-[#303735] font-mono text-[10px] text-[#F4F5F2] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+
+        {hasPublicUrl && (
+          <>
+            <div className="w-px h-6 bg-[#303735] mx-0.5" />
+            <button
+              type="button"
+              onClick={onOpenQr}
+              title="Print QR Pass"
+              className="cc-dock-item group relative w-10 h-10 rounded-xl bg-[#B9F4D5] text-[#090B0C] flex items-center justify-center cursor-pointer"
+            >
+              <QrCode className="w-4 h-4" />
+              <span className="pointer-events-none absolute -top-8 px-2 py-0.5 rounded-md bg-[#090B0C] border border-[#303735] font-mono text-[10px] text-[#B9F4D5] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                QR Share
+              </span>
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+

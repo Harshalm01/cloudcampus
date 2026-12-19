@@ -6,7 +6,6 @@ import {
   Cloud,
   Code2,
   Database,
-  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -30,6 +29,10 @@ import { StatusBadge } from "../design-system/primitives";
 import { setStoredToken } from "../lib/api";
 import { WebStudioView } from "./WebStudioView";
 import { webApi, type WebProjectItem } from "./services/webApi";
+import { ServerRack3D } from "./components/ServerRack3D";
+import { DeploymentDeck3D } from "./components/DeploymentDeck3D";
+import { LaptopLaunchOverlay } from "./components/LaptopLaunchOverlay";
+import { ProjectCard3D } from "./components/ProjectCard3D";
 
 export type WebSection =
   | "overview"
@@ -209,10 +212,26 @@ export function WebModeShell({
   const githubReposCount = projects.filter((p) => p.source_type === "github").length;
   const liveDomainsCount = projects.filter((p) => p.production_url || p.preview_url).length;
   const [quickSearch, setQuickSearch] = useState("");
+  const [launchingProject, setLaunchingProject] = useState<WebProjectItem | null>(null);
+  const openStudioWith3D = (p: WebProjectItem) => {
+    setActiveProject(p);
+    setLaunchingProject(p);
+  };
+  const [accentTheme, setAccentTheme] = useState<"mint" | "amber" | "cyan" | "ivory">(() => {
+    const saved = localStorage.getItem("cc_online_accent_theme");
+    return saved === "amber" || saved === "cyan" || saved === "ivory" ? saved : "mint";
+  });
+  const chooseTheme = (t: "mint" | "amber" | "cyan" | "ivory") => {
+    setAccentTheme(t);
+    localStorage.setItem("cc_online_accent_theme", t);
+  };
   const isBrowserOnly = isBrowserWebMode();
 
   return (
-    <div className="h-screen w-screen bg-[#090B0C] text-[#F4F5F2] flex flex-col overflow-hidden">
+    <div
+      data-cc-theme={accentTheme}
+      className="cc-theme-root h-screen w-screen bg-[#090B0C] text-[#F4F5F2] flex flex-col overflow-hidden"
+    >
       {/* Top Bar */}
       <header className="h-12 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -448,46 +467,49 @@ export function WebModeShell({
                     </svg>
                   </div>
 
-                  {/* Workspace Status Card */}
-                  <div className="lg:col-span-4 rounded-2xl border border-[#303735] bg-[#111416] p-5 flex flex-col justify-between cc-card-lift">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
-                          Workspace Status
-                        </h3>
-                        <span className="inline-flex items-center gap-1.5 text-xs text-[#80DDB7]">
-                          <span className="w-2 h-2 rounded-full bg-[#80DDB7] animate-pulse" />
-                          Ready
-                        </span>
-                      </div>
-
-                      <div className="divide-y divide-[#303735]/60 text-xs">
-                        <div className="py-2.5 flex items-center justify-between">
-                          <span className="text-[#A4AAA7]">GitHub Integration</span>
-                          <span className={integrations?.github.connected ? "text-[#B9F4D5] font-medium" : "text-[#727B77]"}>
-                            {integrations?.github.connected ? integrations.github.account_label ?? "Connected" : "Disconnected"}
-                          </span>
-                        </div>
-                        <div className="py-2.5 flex items-center justify-between">
-                          <span className="text-[#A4AAA7]">Vercel Deploy</span>
-                          <span className={integrations?.vercel.connected ? "text-[#B9F4D5] font-medium" : "text-[#727B77]"}>
-                            {integrations?.vercel.connected ? integrations.vercel.account_label ?? "Connected" : "Disconnected"}
-                          </span>
-                        </div>
-                        <div className="py-2.5 flex items-center justify-between">
-                          <span className="text-[#A4AAA7]">Active Project</span>
-                          <span className="text-[#F4F5F2] font-mono truncate max-w-[130px]">
-                            {activeProject?.name ?? "None"}
-                          </span>
-                        </div>
-                        <div className="py-2.5 flex items-center justify-between">
-                          <span className="text-[#A4AAA7]">Runtime Mode</span>
-                          <span className="text-[#80DDB7]">
-                            {isBrowserOnly ? "Browser Cloud" : "FastAPI Web"}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
+                  {/* 3D Stacked Server Rack Status */}
+                  <div className="lg:col-span-4 flex flex-col justify-center">
+                    <ServerRack3D
+                      blades={[
+                        {
+                          id: "github",
+                          label: "GitHub Integration",
+                          status: integrations?.github.connected ? "ONLINE" : "OFFLINE",
+                          online: Boolean(integrations?.github.connected),
+                          detail: integrations?.github.connected
+                            ? integrations.github.account_label ?? "Connected"
+                            : "Token not set",
+                        },
+                        {
+                          id: "vercel",
+                          label: "Vercel Deploy",
+                          status: integrations?.vercel.connected ? "READY" : "IDLE",
+                          online: Boolean(integrations?.vercel.connected),
+                          detail: integrations?.vercel.connected
+                            ? integrations.vercel.account_label ?? "Connected"
+                            : "Token not set",
+                        },
+                        {
+                          id: "projects",
+                          label: "Workspaces",
+                          status: `${projects.length} ACTIVE`,
+                          online: projects.length > 0,
+                          detail: activeProject ? `Active: ${activeProject.name}` : "No project selected",
+                        },
+                        {
+                          id: "domains",
+                          label: "Live Domains",
+                          status: `${liveDomainsCount} LIVE`,
+                          online: liveDomainsCount > 0,
+                          detail: isBrowserOnly ? "Browser Cloud Runtime" : "FastAPI Web Runtime",
+                        },
+                      ]}
+                      onBladeClick={(id) => {
+                        if (id === "github" || id === "vercel") setSection("integrations");
+                        else if (id === "projects") setSection("projects");
+                        else if (id === "domains") setSection("domains");
+                      }}
+                    />
                   </div>
                 </div>
 
@@ -595,43 +617,17 @@ export function WebModeShell({
                         </button>
                       </div>
 
-                      {projects.filter((p) => p.production_url || p.preview_url).length === 0 ? (
-                        <div className="py-8 text-center space-y-2">
-                          <p className="text-xs text-[#727B77]">
-                            No public Vercel deployments yet.
-                          </p>
-                          <button
-                            onClick={() => setSection("studio")}
-                            className="text-xs text-[#B9F4D5] hover:underline cursor-pointer"
-                          >
-                            Open Web Studio to deploy →
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          {projects
-                            .filter((p) => p.production_url || p.preview_url)
-                            .slice(0, 4)
-                            .map((p) => (
-                              <div key={p.id} className="flex items-start gap-2.5 text-xs">
-                                <span className="w-2 h-2 rounded-full bg-[#80DDB7] mt-1.5 shrink-0" />
-                                <div className="min-w-0 flex-1">
-                                  <div className="font-medium text-[#F4F5F2] truncate">
-                                    Deployed {p.name}
-                                  </div>
-                                  <a
-                                    href={p.production_url ?? p.preview_url ?? "#"}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="font-mono text-[11px] text-[#80DDB7] hover:underline truncate block"
-                                  >
-                                    {p.production_url ?? p.preview_url}
-                                  </a>
-                                </div>
-                              </div>
-                            ))}
-                        </div>
-                      )}
+                      <DeploymentDeck3D
+                        items={projects
+                          .filter((p) => p.production_url || p.preview_url)
+                          .map((p) => ({
+                            id: p.id,
+                            name: p.name,
+                            url: p.production_url ?? p.preview_url ?? "",
+                            framework: p.framework,
+                          }))}
+                        onOpenStudio={() => setSection("studio")}
+                      />
                     </div>
                   </div>
                 </div>
@@ -861,74 +857,22 @@ export function WebModeShell({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 cc-stagger">
-                    {projects.map((p) => {
-                      const isActive = activeProject?.id === p.id;
-                      return (
-                        <div
-                          key={p.id}
-                          className={`rounded-2xl border bg-[#111416] p-5 flex flex-col justify-between gap-4 cc-card-lift ${
-                            isActive ? "border-[#80DDB7]/60" : "border-[#303735]"
-                          }`}
-                        >
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-display text-sm font-semibold text-[#F4F5F2] truncate">
-                                {p.name}
-                              </span>
-                              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#162922] border border-[#80DDB7]/25 text-[#B9F4D5] shrink-0">
-                                {p.framework}
-                              </span>
-                            </div>
-                            <div className="font-mono text-[11px] text-[#727B77]">
-                              {p.source_type}{p.repo_full_name ? ` · ${p.repo_full_name}` : ""}
-                            </div>
-                            {p.production_url && (
-                              <a
-                                href={p.production_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="font-mono text-[11px] text-[#80DDB7] hover:underline inline-flex items-center gap-1 truncate max-w-full"
-                              >
-                                {p.production_url} <ExternalLink className="w-3 h-3 shrink-0" />
-                              </a>
-                            )}
-                          </div>
-                          <div className="flex items-center justify-between pt-3 border-t border-[#303735]/80">
-                            <button
-                              onClick={() => {
-                                setActiveProject(p);
-                                setSection("studio");
-                              }}
-                              className="h-8 px-3 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Code2 className="w-3.5 h-3.5" /> Open Studio
-                            </button>
-                            <div className="flex items-center gap-1.5">
-                              <a
-                                href={webApi.exportZipUrl(p.id)}
-                                title="Export ZIP"
-                                className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-[#A4AAA7] hover:text-[#F4F5F2] transition-colors"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                              </a>
-                              <button
-                                onClick={async () => {
-                                  if (!window.confirm(`Delete '${p.name}'?`)) return;
-                                  await webApi.deleteProject(p.id);
-                                  if (activeProject?.id === p.id) setActiveProject(null);
-                                  await loadAll();
-                                }}
-                                title="Delete project"
-                                className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#5B212A] hover:bg-[#2B171B] text-[#727B77] hover:text-[#FCA5A5] transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 cc-stagger">
+                    {projects.map((p) => (
+                      <ProjectCard3D
+                        key={p.id}
+                        project={p}
+                        isActive={activeProject?.id === p.id}
+                        exportUrl={webApi.exportZipUrl(p.id)}
+                        onOpenStudio={() => openStudioWith3D(p)}
+                        onDelete={async () => {
+                          if (!window.confirm(`Delete '${p.name}'?`)) return;
+                          await webApi.deleteProject(p.id);
+                          if (activeProject?.id === p.id) setActiveProject(null);
+                          await loadAll();
+                        }}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
@@ -1640,6 +1584,43 @@ export function WebModeShell({
                   ))}
                 </div>
 
+                {/* Theme & Accent Studio */}
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
+                  <div>
+                    <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
+                      Theme &amp; Accent Studio
+                    </h3>
+                    <p className="text-xs text-[#727B77] mt-0.5">
+                      Pick your workspace accent palette. Saves automatically across sessions.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {([
+                      { id: "mint", label: "Mint Graphite", swatch: "#B9F4D5" },
+                      { id: "amber", label: "Amber Terminal", swatch: "#FCD34D" },
+                      { id: "cyan", label: "Ice Cyan", swatch: "#67E8F9" },
+                      { id: "ivory", label: "Mono Ivory", swatch: "#F4F5F2" },
+                    ] as const).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => chooseTheme(t.id)}
+                        className={`p-3 rounded-xl border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                          accentTheme === t.id
+                            ? "border-[#B9F4D5] bg-[#162922]"
+                            : "border-[#303735] bg-[#191D20] hover:border-[#727B77]"
+                        }`}
+                      >
+                        <span
+                          className="w-4 h-4 rounded-full shrink-0 border border-white/20"
+                          style={{ backgroundColor: t.swatch }}
+                        />
+                        <span className="text-xs font-medium text-[#F4F5F2] truncate">{t.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Connected Integrations Summary */}
                 <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
                   <div className="flex items-center justify-between">
@@ -1694,6 +1675,16 @@ export function WebModeShell({
           <span>{liveDomainsCount} live</span>
         </div>
       </footer>
+
+      {launchingProject && (
+        <LaptopLaunchOverlay
+          projectName={launchingProject.name}
+          onDone={() => {
+            setLaunchingProject(null);
+            setSection("studio");
+          }}
+        />
+      )}
     </div>
   );
 }
