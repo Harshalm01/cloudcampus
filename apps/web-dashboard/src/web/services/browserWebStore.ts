@@ -467,12 +467,51 @@ export const browserWebStore = {
       throw new Error("Project has no files to deploy. Import or create files first.");
     }
 
-    // Start with all text files from Web Studio (preserving any user edits)
-    const uploadFiles: { file: string; data: string; encoding?: "base64" }[] =
-      Object.entries(projFiles).map(([file, data]) => ({ file, data }));
+    const sha1Hex = async (bytes: Uint8Array): Promise<string> => {
+      const digest = await crypto.subtle.digest("SHA-1", bytes);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    };
 
-    // For GitHub-imported repos, also pull any missing binary/asset/remaining files
-    // directly from GitHub Git Blobs API so imports like logo.png, fonts, etc. always resolve.
+    const uploadToVercel = async (bytes: Uint8Array): Promise<{ sha: string; size: number }> => {
+      const sha = await sha1Hex(bytes);
+      const upRes = await fetch("https://api.vercel.com/v2/files", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/octet-stream",
+          "x-vercel-digest": sha,
+        },
+        body: bytes,
+      });
+      // 200 = uploaded, 409 = already cached on Vercel CDN
+      if (!upRes.ok && upRes.status !== 409) {
+        const errText = await upRes.text().catch(() => "");
+        throw new Error(`Vercel file upload failed (${upRes.status}): ${errText.slice(0, 120)}`);
+      }
+      return { sha, size: bytes.byteLength };
+    };
+
+    const encoder = new TextEncoder();
+    const fileRefs: { file: string; sha: string; size: number }[] = [];
+
+    // 1. Upload all Web Studio text files via /v2/files (preserves user edits)
+    const textEntries = Object.entries(projFiles);
+    const textBatchSize = 8;
+    for (let i = 0; i < textEntries.length; i += textBatchSize) {
+      const batch = textEntries.slice(i, i + textBatchSize);
+      await Promise.all(
+        batch.map(async ([file, data]) => {
+          const bytes = encoder.encode(data);
+          const ref = await uploadToVercel(bytes);
+          fileRefs.push({ file, sha: ref.sha, size: ref.size });
+        })
+      );
+    }
+
+    // 2. For GitHub-imported repos, also fetch & upload any missing binary/asset/remaining files
+    // directly via /v2/files so the /v13/deployments JSON payload stays tiny (never hits 10mb limit).
     if (proj.repo_full_name) {
       const ghToken = browserWebStore.integrations().github.token;
       const ghHeaders: Record<string, string> = { Accept: "application/vnd.github+json" };
@@ -494,14 +533,13 @@ export const browserWebStore = {
             (item) =>
               item.type === "blob" &&
               Boolean(item.sha) &&
-              (item.size ?? 0) < 5_000_000 &&
+              (item.size ?? 0) < 10_000_000 &&
               !existingSet.has(item.path) &&
               !skipDirs.some((d) => item.path.startsWith(d) || item.path.includes(`/${d}`)) &&
               !skipFiles.test(item.path)
           );
 
-          // Download missing blobs in small batches to stay gentle on browser/rate limits
-          const batchSize = 8;
+          const batchSize = 6;
           for (let i = 0; i < missing.length; i += batchSize) {
             const batch = missing.slice(i, i + batchSize);
             await Promise.all(
@@ -514,11 +552,12 @@ export const browserWebStore = {
                   if (!blobRes.ok) return;
                   const blob = (await blobRes.json()) as { content?: string; encoding?: string };
                   if (blob.content && blob.encoding === "base64") {
-                    uploadFiles.push({
-                      file: item.path,
-                      data: blob.content.replace(/\s+/g, ""),
-                      encoding: "base64",
-                    });
+                    const clean = blob.content.replace(/\s+/g, "");
+                    const binStr = atob(clean);
+                    const bytes = new Uint8Array(binStr.length);
+                    for (let j = 0; j < binStr.length; j++) bytes[j] = binStr.charCodeAt(j);
+                    const ref = await uploadToVercel(bytes);
+                    fileRefs.push({ file: item.path, sha: ref.sha, size: ref.size });
                   }
                 } catch {
                   // skip individual unreadable blob
@@ -541,7 +580,7 @@ export const browserWebStore = {
 
     const payload: Record<string, unknown> = {
       name: slug,
-      files: uploadFiles,
+      files: fileRefs,
     };
     if (target === "production") {
       payload.target = "production";

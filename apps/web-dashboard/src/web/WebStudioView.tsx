@@ -405,43 +405,46 @@ export function WebStudioView({
   return (
     <div className="h-full w-full flex flex-col bg-[#090B0C] text-[#F4F5F2] overflow-hidden">
       {/* Web Studio Top Bar */}
-      <div className="h-11 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-3 shrink-0">
+      <div className="min-h-[3.5rem] py-2 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <button onClick={onBack} className="text-xs text-[#A4AAA7] hover:text-[#F4F5F2] transition-colors cursor-pointer shrink-0">
+          <button
+            onClick={onBack}
+            className="h-9 px-3 rounded-xl border border-[#303735] bg-[#111416] text-xs font-medium text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/50 cc-studio-btn cursor-pointer shrink-0"
+          >
             ← Projects
           </button>
-          <span className="font-display text-xs font-semibold text-[#F4F5F2] truncate">{project.name}</span>
-          <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#162922] border border-[#80DDB7]/25 text-[#B9F4D5] shrink-0">
+          <span className="font-display text-sm font-bold text-[#F4F5F2] truncate">{project.name}</span>
+          <span className="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-[#162922] border border-[#80DDB7]/30 text-[#B9F4D5] shrink-0">
             {project.framework}
           </span>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-mono">
-          {saveState === "saving" && <span className="text-[#D4AF37]">Saving...</span>}
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+          {saveState === "saving" && <span className="text-[#D4AF37] px-1">Saving...</span>}
           {saveState === "saved" && (
-            <span className="text-[#34D399] inline-flex items-center gap-1">
-              <Check className="w-3 h-3" /> Saved
+            <span className="text-[#80DDB7] inline-flex items-center gap-1 px-1">
+              <Check className="w-3.5 h-3.5" /> Saved
             </span>
           )}
-          {saveState === "error" && <span className="text-[#FCA5A5]">Save conflict/error</span>}
+          {saveState === "error" && <span className="text-[#FCA5A5] px-1">Save error</span>}
 
           {activeTab?.dirty && (
             <button
               onClick={() => saveTab(activeTab)}
-              className="h-7 px-2.5 rounded bg-white/10 text-[#F5F3EE] inline-flex items-center gap-1 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl border border-[#303735] bg-[#191D20] text-[#F4F5F2] hover:border-[#B9F4D5] font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Save className="w-3 h-3" /> Save
+              <Save className="w-3.5 h-3.5 text-[#80DDB7]" /> Save
             </button>
           )}
           <div className="relative">
             <button
               type="button"
               onClick={() => setGhMenuOpen((v) => !v)}
-              className="h-7 px-2.5 rounded border border-[#303735] bg-[#191D20] text-[#F4F5F2] hover:border-[#B9F4D5] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl border border-[#303735] bg-[#191D20] text-[#F4F5F2] hover:border-[#B9F4D5] font-semibold cc-studio-btn inline-flex items-center gap-2 cursor-pointer"
             >
-              <GitBranch className="w-3 h-3 text-[#80DDB7]" />
+              <GitBranch className="w-4 h-4 text-[#80DDB7]" />
               <span>GitHub Actions</span>
-              <ChevronDown className="w-3 h-3 text-[#A4AAA7]" />
+              <ChevronDown className={`w-3.5 h-3.5 text-[#A4AAA7] transition-transform duration-200 ${ghMenuOpen ? "rotate-180" : ""}`} />
             </button>
 
             {ghMenuOpen && (
@@ -502,9 +505,9 @@ export function WebStudioView({
 
           <button
             onClick={handleRun}
-            className="h-7 px-2.5 rounded bg-[#34D399]/15 border border-[#34D399]/40 text-[#34D399] hover:bg-[#34D399]/25 inline-flex items-center gap-1 cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-[#162922] border border-[#80DDB7]/50 text-[#B9F4D5] hover:bg-[#1D352C] font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Play className="w-3 h-3" /> Run
+            <Play className="w-3.5 h-3.5 fill-current" /> Run
           </button>
           <button
             onClick={() => {
@@ -514,20 +517,20 @@ export function WebStudioView({
               setDeployPromptOpen((v) => !v);
             }}
             disabled={deploying}
-            className="h-7 px-2.5 rounded bg-[#F5F3EE] text-[#070709] hover:bg-white font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            className="h-9 px-4 rounded-xl bg-[#B9F4D5] text-[#090B0C] hover:bg-[#80DDB7] font-bold cc-studio-btn cc-deploy-btn inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            {deploying ? <Loader2 className="w-3 h-3 animate-spin" /> : <Rocket className="w-3 h-3" />}
-            Deploy Public
+            {deploying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
+            {deploying ? "Deploying..." : "Deploy Public"}
           </button>
           <button
             onClick={() => setPreviewOpen((v) => !v)}
-            className={`h-7 px-2.5 rounded border inline-flex items-center gap-1 cursor-pointer ${
+            className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
               previewOpen
-                ? "bg-white/10 border-white/20 text-[#F5F3EE]"
-                : "bg-white/5 border-transparent text-[#B8B2A6]"
+                ? "bg-[#191D20] border-[#80DDB7]/50 text-[#F4F5F2]"
+                : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
             }`}
           >
-            <Eye className="w-3 h-3" /> Preview
+            <Eye className="w-3.5 h-3.5" /> Preview
           </button>
           <button
             onClick={async () => {
@@ -539,33 +542,33 @@ export function WebStudioView({
                 setEnvVars(res.items);
               }
             }}
-            className={`h-7 px-2.5 rounded border inline-flex items-center gap-1 cursor-pointer ${
+            className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
               envOpen
-                ? "bg-[#162922] border-[#80DDB7]/40 text-[#B9F4D5]"
-                : "bg-white/5 border-transparent text-[#B8B2A6] hover:text-[#F4F5F2]"
+                ? "bg-[#162922] border-[#80DDB7]/60 text-[#B9F4D5]"
+                : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
             }`}
             title="Environment Variables"
           >
-            <KeyRound className="w-3 h-3" /> Env
+            <KeyRound className="w-3.5 h-3.5 text-[#80DDB7]" /> Env
           </button>
           <button
             onClick={() => setAiOpen((v) => !v)}
-            className={`h-7 px-2.5 rounded border inline-flex items-center gap-1 cursor-pointer ${
+            className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
               aiOpen
-                ? "bg-[#162922] border-[#80DDB7]/40 text-[#B9F4D5]"
-                : "bg-white/5 border-transparent text-[#B8B2A6] hover:text-[#F4F5F2]"
+                ? "bg-[#162922] border-[#80DDB7]/60 text-[#B9F4D5]"
+                : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
             }`}
             title="AI Code Assistant"
           >
-            <Sparkles className="w-3 h-3" /> AI
+            <Sparkles className="w-3.5 h-3.5 text-[#B9F4D5]" /> AI
           </button>
           {publicUrl && (
             <button
               onClick={() => setQrOpen(true)}
-              className="h-7 px-2.5 rounded border border-[#80DDB7]/35 bg-[#162922] text-[#B9F4D5] hover:bg-[#1E352D] inline-flex items-center gap-1 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl border border-[#80DDB7]/50 bg-[#162922] text-[#B9F4D5] hover:bg-[#1E352D] font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer"
               title="Share & Print QR Code"
             >
-              <QrCode className="w-3 h-3" /> QR Share
+              <QrCode className="w-3.5 h-3.5" /> QR Share
             </button>
           )}
         </div>

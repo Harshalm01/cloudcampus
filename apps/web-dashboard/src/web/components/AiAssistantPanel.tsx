@@ -40,7 +40,7 @@ export function AiAssistantPanel({
   onClose,
 }: AiAssistantPanelProps) {
   const [apiKey, setApiKey] = useState(() => localStorage.getItem(GEMINI_KEY_STORAGE) ?? "");
-  const [showKeyForm, setShowKeyForm] = useState(!localStorage.getItem(GEMINI_KEY_STORAGE));
+  const [showKeyForm, setShowKeyForm] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
@@ -58,10 +58,36 @@ export function AiAssistantPanel({
     setBusy(true);
 
     try {
+      // Prefer custom user key if entered; otherwise use secure server-side Vercel proxy.
       if (!apiKey.trim()) {
+        const proxyRes = await fetch("/api/v1/web/ai/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            prompt: trimmed,
+            file_path: activeFilePath,
+            file_content: activeFileContent,
+            logs: deployLogs,
+          }),
+        });
+        if (proxyRes.ok) {
+          const proxyData = (await proxyRes.json()) as { reply?: string };
+          setMessages((prev) => [
+            ...prev,
+            { role: "assistant", text: proxyData.reply || "No response returned." },
+          ]);
+          return;
+        }
+        const errData = (await proxyRes.json().catch(() => ({}))) as { detail?: { message?: string } };
         setMessages((prev) => [
           ...prev,
-          { role: "assistant", text: localFallbackHint(trimmed, activeFilePath, deployLogs) },
+          {
+            role: "assistant",
+            text:
+              errData?.detail?.message ||
+              localFallbackHint(trimmed, activeFilePath, deployLogs),
+          },
         ]);
         return;
       }
