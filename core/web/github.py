@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -23,16 +24,43 @@ def verify_github_token(token: str) -> str:
     return str(resp.json().get("login") or "github-user")
 
 
+def _extract_owner_repo(query: str) -> str | None:
+    trimmed = query.strip()
+    m_url = re.search(r"github\.com/([^/\s]+)/([^/\s#?]+)", trimmed, re.IGNORECASE)
+    if m_url:
+        return f"{m_url.group(1)}/{m_url.group(2).removesuffix('.git')}"
+    m_slug = re.match(r"^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$", trimmed)
+    if m_slug:
+        return f"{m_slug.group(1)}/{m_slug.group(2).removesuffix('.git')}"
+    return None
+
+
 def list_github_repos(token: str, query: str = "") -> list[dict]:
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    direct_slug = _extract_owner_repo(query)
+    if direct_slug:
+        direct_resp = httpx.get(f"{_GITHUB_API}/repos/{direct_slug}", headers=headers, timeout=10.0)
+        if direct_resp.status_code == 200:
+            r = direct_resp.json()
+            return [
+                {
+                    "full_name": str(r.get("full_name", direct_slug)),
+                    "name": str(r.get("name", direct_slug.split("/")[-1])),
+                    "private": bool(r.get("private", False)),
+                    "default_branch": str(r.get("default_branch", "main")),
+                    "clone_url": str(r.get("clone_url", "")),
+                }
+            ]
+
     resp = httpx.get(
         f"{_GITHUB_API}/user/repos",
         params={"per_page": 50, "sort": "updated", "affiliation": "owner,collaborator"},
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+        headers=headers,
         timeout=15.0,
     )
     if resp.status_code != 200:
         raise RuntimeError("Failed to fetch GitHub repositories.")
-    q = query.strip().lower()
+    q = (direct_slug or query).strip().lower()
     repos = []
     for r in resp.json():
         full_name = str(r.get("full_name", ""))
