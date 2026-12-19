@@ -191,33 +191,29 @@ export const webApi = {
           method: "POST",
           body: JSON.stringify(payload),
         }),
-  githubPush: async (projectId: string, message: string) => {
-    if (isBrowserWebMode()) {
-      throw new Error("Git push requires the local Core Agent backend. Download your project or push from CAMPUS CLOUD Desktop.");
-    }
-    return webFetch<{ output: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/git/push`, {
-      method: "POST",
-      body: JSON.stringify({ message }),
-    });
-  },
-  githubSetRemote: async (projectId: string, repo: string) => {
-    if (isBrowserWebMode()) {
-      throw new Error("Changing Git remote requires the local Core Agent backend.");
-    }
-    return webFetch<{ repo_full_name: string; remote_url: string; branch: string }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/git/remote`,
-      { method: "POST", body: JSON.stringify({ repo }) }
-    );
-  },
-  githubCreateBranch: async (projectId: string, branch: string) => {
-    if (isBrowserWebMode()) {
-      throw new Error("Creating branches requires the local Core Agent backend.");
-    }
-    return webFetch<{ branch: string; repo_full_name: string | null }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/git/branch`,
-      { method: "POST", body: JSON.stringify({ branch }) }
-    );
-  },
+  githubPush: async (projectId: string, message: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.githubPush(projectId, message)
+      : webFetch<{ output: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/git/push`, {
+          method: "POST",
+          body: JSON.stringify({ message }),
+        }),
+  githubSetRemote: async (projectId: string, repo: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.githubSetRemote(projectId, repo)
+      : webFetch<{ repo_full_name: string; remote_url: string; branch: string }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/git/remote`,
+          { method: "POST", body: JSON.stringify({ repo }) }
+        ),
+  githubCreateBranch: async (projectId: string, branch: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.githubCreateBranch(projectId, branch)
+      : webFetch<{ branch: string; repo_full_name: string | null }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/git/branch`,
+          { method: "POST", body: JSON.stringify({ branch }) }
+        ),
+  syncEnvToVercel: async (projectId: string, projectNameOverride?: string) =>
+    browserWebStore.syncEnvToVercel(projectId, projectNameOverride),
   deploy: async (projectId: string, target: "production" | "preview" = "production", customName?: string) =>
     isBrowserWebMode()
       ? browserWebStore.deploy(projectId, target, customName)

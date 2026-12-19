@@ -249,6 +249,58 @@
 .cc-auth-delay-3 { animation-delay: 240ms; }
 .cc-auth-delay-4 { animation-delay: 320ms; }
 
+@keyframes qrPrintFeed {
+  0% {
+    transform: translateY(-102%);
+    opacity: 0.35;
+  }
+  18% {
+    transform: translateY(-82%);
+    opacity: 1;
+  }
+  38% {
+    transform: translateY(-56%);
+  }
+  58% {
+    transform: translateY(-34%);
+  }
+  78% {
+    transform: translateY(-12%);
+  }
+  92% {
+    transform: translateY(2%);
+  }
+  100% {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+}
+
+@keyframes qrLaserScan {
+  0% { top: 4%; opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { top: 92%; opacity: 0; }
+}
+
+@keyframes qrLedBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.cc-qr-paper-print {
+  animation: qrPrintFeed 1.85s cubic-bezier(0.22, 0.85, 0.36, 1) both;
+}
+
+.cc-qr-scanline {
+  animation: qrLaserScan 2.2s ease-in-out infinite;
+  animation-delay: 1.9s;
+}
+
+.cc-qr-led-busy {
+  animation: qrLedBlink 260ms steps(2, end) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -463,9 +463,73 @@ export const browserWebStore = {
     }
     const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
     const projFiles = allFiles[projectId] ?? {};
-    const entries = Object.entries(projFiles);
-    if (entries.length === 0) {
+    if (Object.keys(projFiles).length === 0) {
       throw new Error("Project has no files to deploy. Import or create files first.");
+    }
+
+    // Start with all text files from Web Studio (preserving any user edits)
+    const uploadFiles: { file: string; data: string; encoding?: "base64" }[] =
+      Object.entries(projFiles).map(([file, data]) => ({ file, data }));
+
+    // For GitHub-imported repos, also pull any missing binary/asset/remaining files
+    // directly from GitHub Git Blobs API so imports like logo.png, fonts, etc. always resolve.
+    if (proj.repo_full_name) {
+      const ghToken = browserWebStore.integrations().github.token;
+      const ghHeaders: Record<string, string> = { Accept: "application/vnd.github+json" };
+      if (ghToken) ghHeaders.Authorization = `Bearer ${ghToken}`;
+      const branch = proj.branch || "main";
+      try {
+        const treeRes = await fetch(
+          `https://api.github.com/repos/${proj.repo_full_name}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+          { headers: ghHeaders }
+        );
+        if (treeRes.ok) {
+          const treeData = (await treeRes.json()) as {
+            tree?: { path: string; type: string; size?: number; sha?: string }[];
+          };
+          const skipDirs = ["node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "__pycache__/"];
+          const skipFiles = /(^|\/)(bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|.*\.tsbuildinfo)$/i;
+          const existingSet = new Set(Object.keys(projFiles));
+          const missing = (treeData.tree ?? []).filter(
+            (item) =>
+              item.type === "blob" &&
+              Boolean(item.sha) &&
+              (item.size ?? 0) < 5_000_000 &&
+              !existingSet.has(item.path) &&
+              !skipDirs.some((d) => item.path.startsWith(d) || item.path.includes(`/${d}`)) &&
+              !skipFiles.test(item.path)
+          );
+
+          // Download missing blobs in small batches to stay gentle on browser/rate limits
+          const batchSize = 8;
+          for (let i = 0; i < missing.length; i += batchSize) {
+            const batch = missing.slice(i, i + batchSize);
+            await Promise.all(
+              batch.map(async (item) => {
+                try {
+                  const blobRes = await fetch(
+                    `https://api.github.com/repos/${proj.repo_full_name}/git/blobs/${item.sha}`,
+                    { headers: ghHeaders }
+                  );
+                  if (!blobRes.ok) return;
+                  const blob = (await blobRes.json()) as { content?: string; encoding?: string };
+                  if (blob.content && blob.encoding === "base64") {
+                    uploadFiles.push({
+                      file: item.path,
+                      data: blob.content.replace(/\s+/g, ""),
+                      encoding: "base64",
+                    });
+                  }
+                } catch {
+                  // skip individual unreadable blob
+                }
+              })
+            );
+          }
+        }
+      } catch {
+        // proceed with Web Studio files if GitHub asset sync fails
+      }
     }
 
     const rawName = (customName && customName.trim()) ? customName.trim() : proj.name;
@@ -477,7 +541,7 @@ export const browserWebStore = {
 
     const payload: Record<string, unknown> = {
       name: slug,
-      files: entries.map(([file, data]) => ({ file, data })),
+      files: uploadFiles,
     };
     if (target === "production") {
       payload.target = "production";
@@ -585,6 +649,208 @@ export const browserWebStore = {
     }
 
     return { id: deploymentId, status, url, logs };
+  },
+
+  githubSetRemote: async (projectId: string, repo: string) => {
+    const cleaned = repo
+      .trim()
+      .replace(/^https?:\/\/github\.com\//i, "")
+      .replace(/\.git$/i, "")
+      .replace(/^\/+|\/+$/g, "");
+    if (!/^[^/\s]+\/[^/\s]+$/.test(cleaned)) {
+      throw new Error("Enter a valid GitHub repo like owner/repo or https://github.com/owner/repo.");
+    }
+    const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+    const proj = projects.find((p) => p.id === projectId);
+    if (!proj) throw new Error("Project not found.");
+    proj.repo_full_name = cleaned;
+    proj.branch = proj.branch || "main";
+    proj.source_type = "github";
+    proj.updated_at = new Date().toISOString();
+    writeJson(PROJECTS_KEY, projects);
+    return {
+      repo_full_name: cleaned,
+      remote_url: `https://github.com/${cleaned}.git`,
+      branch: proj.branch,
+    };
+  },
+
+  githubCreateBranch: async (projectId: string, branch: string) => {
+    const token = browserWebStore.integrations().github.token;
+    if (!token) throw new Error("Connect your GitHub token in Integrations first.");
+    const newBranch = branch.trim().replace(/[^a-zA-Z0-9._/-]/g, "-");
+    if (!newBranch) throw new Error("Enter a valid branch name.");
+    const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+    const proj = projects.find((p) => p.id === projectId);
+    if (!proj || !proj.repo_full_name) {
+      throw new Error("Link a GitHub repository first using Change Repo to Push.");
+    }
+    const baseBranch = proj.branch || "main";
+    const headers = {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    const refRes = await fetch(
+      `https://api.github.com/repos/${proj.repo_full_name}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
+      { headers }
+    );
+    if (!refRes.ok) {
+      throw new Error(`Could not read base branch '${baseBranch}' (${refRes.status}).`);
+    }
+    const refData = (await refRes.json()) as { object?: { sha?: string } };
+    const baseSha = refData.object?.sha;
+    if (!baseSha) throw new Error("Could not resolve base branch SHA.");
+
+    const createRes = await fetch(
+      `https://api.github.com/repos/${proj.repo_full_name}/git/refs`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ref: `refs/heads/${newBranch}`, sha: baseSha }),
+      }
+    );
+    if (!createRes.ok) {
+      const err = (await createRes.json().catch(() => ({}))) as { message?: string };
+      throw new Error(err.message || `Failed to create branch '${newBranch}' (${createRes.status}).`);
+    }
+
+    proj.branch = newBranch;
+    proj.updated_at = new Date().toISOString();
+    writeJson(PROJECTS_KEY, projects);
+    return { branch: newBranch, repo_full_name: proj.repo_full_name };
+  },
+
+  githubPush: async (projectId: string, message: string) => {
+    const token = browserWebStore.integrations().github.token;
+    if (!token) throw new Error("Connect your GitHub token in Integrations first.");
+    const commitMsg = message.trim() || "Update from CAMPUS CLOUD Web Studio";
+    const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+    const proj = projects.find((p) => p.id === projectId);
+    if (!proj || !proj.repo_full_name) {
+      throw new Error("Link a GitHub repository first using Change Repo to Push.");
+    }
+    const branch = proj.branch || "main";
+    const repo = proj.repo_full_name;
+    const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
+    const projFiles = allFiles[projectId] ?? {};
+    const fileEntries = Object.entries(projFiles);
+    if (fileEntries.length === 0) {
+      throw new Error("No files in workspace to commit.");
+    }
+
+    const headers = {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    const refRes = await fetch(
+      `https://api.github.com/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`,
+      { headers }
+    );
+    if (!refRes.ok) {
+      throw new Error(`Could not fetch branch '${branch}' on ${repo} (${refRes.status}).`);
+    }
+    const refData = (await refRes.json()) as { object?: { sha?: string } };
+    const parentSha = refData.object?.sha;
+    if (!parentSha) throw new Error("Missing parent commit SHA.");
+
+    const commitRes = await fetch(`https://api.github.com/repos/${repo}/git/commits/${parentSha}`, { headers });
+    const commitData = (await commitRes.json().catch(() => ({}))) as { tree?: { sha?: string } };
+    const baseTreeSha = commitData.tree?.sha;
+
+    const treeItems = fileEntries.map(([path, content]) => ({
+      path,
+      mode: "100644" as const,
+      type: "blob" as const,
+      content,
+    }));
+
+    const newTreeRes = await fetch(`https://api.github.com/repos/${repo}/git/trees`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        ...(baseTreeSha ? { base_tree: baseTreeSha } : {}),
+        tree: treeItems,
+      }),
+    });
+    if (!newTreeRes.ok) {
+      const err = (await newTreeRes.json().catch(() => ({}))) as { message?: string };
+      throw new Error(err.message || `Failed to create Git tree (${newTreeRes.status}).`);
+    }
+    const newTree = (await newTreeRes.json()) as { sha: string };
+
+    const newCommitRes = await fetch(`https://api.github.com/repos/${repo}/git/commits`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        message: commitMsg,
+        tree: newTree.sha,
+        parents: [parentSha],
+      }),
+    });
+    if (!newCommitRes.ok) {
+      const err = (await newCommitRes.json().catch(() => ({}))) as { message?: string };
+      throw new Error(err.message || `Failed to create Git commit (${newCommitRes.status}).`);
+    }
+    const newCommit = (await newCommitRes.json()) as { sha: string };
+
+    const patchRes = await fetch(
+      `https://api.github.com/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`,
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ sha: newCommit.sha, force: false }),
+      }
+    );
+    if (!patchRes.ok) {
+      const err = (await patchRes.json().catch(() => ({}))) as { message?: string };
+      throw new Error(err.message || `Failed to update branch ref (${patchRes.status}).`);
+    }
+
+    return { output: `Pushed ${fileEntries.length} files to ${repo} (${branch}) · commit ${newCommit.sha.slice(0, 7)}` };
+  },
+
+  syncEnvToVercel: async (projectId: string, projectNameOverride?: string) => {
+    const token = browserWebStore.integrations().vercel.token;
+    if (!token) throw new Error("Connect your Vercel token in Integrations first.");
+    const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+    const proj = projects.find((p) => p.id === projectId);
+    if (!proj) throw new Error("Project not found.");
+    const vars = browserWebStore.envVars(projectId).items.filter((v) => v.key.trim());
+    if (vars.length === 0) return { synced: 0 };
+
+    const slug = (projectNameOverride?.trim() || proj.name)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60);
+
+    const res = await fetch(
+      `https://api.vercel.com/v10/projects/${encodeURIComponent(slug)}/env?upsert=true`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          vars.map((v) => ({
+            key: v.key.trim(),
+            value: v.value,
+            type: v.is_secret ? "encrypted" : "plain",
+            target: ["production", "preview", "development"],
+          }))
+        ),
+      }
+    );
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      throw new Error(err?.error?.message || `Vercel env sync failed (${res.status}). Deploy the project once first if it doesn't exist on Vercel yet.`);
+    }
+    return { synced: vars.length };
   },
 };
 

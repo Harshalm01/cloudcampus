@@ -20,6 +20,7 @@ import {
   RefreshCw,
   Rocket,
   Search,
+  Settings,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -38,7 +39,8 @@ export type WebSection =
   | "deployments"
   | "databases"
   | "domains"
-  | "integrations";
+  | "integrations"
+  | "settings";
 
 export function WebModeShell({
   username,
@@ -190,10 +192,19 @@ export function WebModeShell({
         { id: "databases", label: "Databases", icon: Database },
         { id: "domains", label: "Domains", icon: Globe },
         { id: "integrations", label: "Integrations", icon: KeyRound },
+        { id: "settings", label: "Settings", icon: Settings },
       ],
     },
   ];
   const navItems = navGroups.flatMap((g) => g.items);
+
+  const initials = username
+    .trim()
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || (username[0]?.toUpperCase() ?? "U");
 
   const githubReposCount = projects.filter((p) => p.source_type === "github").length;
   const liveDomainsCount = projects.filter((p) => p.production_url || p.preview_url).length;
@@ -260,29 +271,13 @@ export function WebModeShell({
           />
         </div>
 
-        {/* Right User & Mode Controls */}
+        {/* Right Mode Indicator */}
         <div className="flex items-center gap-2.5 shrink-0">
           <StatusBadge
             tone="mint"
             label={isBrowserOnly ? "Browser Cloud" : "Cloud Connected"}
             pulse
           />
-          <div
-            className="w-7 h-7 rounded-full bg-[#191D20] border border-[#303735] flex items-center justify-center text-xs font-semibold text-[#B9F4D5] uppercase"
-            title={username}
-          >
-            {username[0] ?? "U"}
-          </div>
-          <button
-            onClick={() => {
-              setStoredToken(null);
-              onLogout();
-            }}
-            title={`Sign out (${username})`}
-            className="p-1.5 rounded-lg border border-[#303735] bg-[#111416] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#B9F4D5] transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
         </div>
       </header>
 
@@ -317,17 +312,49 @@ export function WebModeShell({
             ))}
           </nav>
 
-          {/* Bottom Cloud Agent Status Pill */}
-          <div className="p-3 border-t border-[#303735]/80">
-            <div className="p-3 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
+          {/* Bottom User Profile & Logout */}
+          <div className="p-3 border-t border-[#303735]/80 space-y-2.5">
+            <div className="px-3 py-2 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between">
+              <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[#80DDB7] animate-pulse" />
                 <div>
-                  <div className="text-xs font-medium text-[#F4F5F2]">Cloud Studio</div>
-                  <div className="text-[11px] text-[#80DDB7]">Online</div>
+                  <div className="text-[11px] font-medium text-[#F4F5F2]">Cloud Studio</div>
+                  <div className="text-[10px] text-[#80DDB7]">Online</div>
                 </div>
               </div>
-              <Activity className="w-4 h-4 text-[#80DDB7]" />
+              <Activity className="w-3.5 h-3.5 text-[#80DDB7]" />
+            </div>
+
+            <div className="p-2.5 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSection("settings")}
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                title="Open Account Settings"
+              >
+                <div className="w-8 h-8 rounded-full bg-[#162922] border border-[#80DDB7]/40 flex items-center justify-center text-xs font-bold text-[#B9F4D5] shrink-0">
+                  {initials}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[#F4F5F2] group-hover:text-[#B9F4D5] transition-colors truncate">
+                    {username}
+                  </div>
+                  <div className="font-mono text-[10px] text-[#727B77]">
+                    {isBrowserOnly ? "Browser Cloud" : "Signed in"}
+                  </div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStoredToken(null);
+                  onLogout();
+                }}
+                title={`Sign out (${username})`}
+                className="p-1.5 rounded-lg border border-[#303735] bg-[#191D20] text-[#A4AAA7] hover:text-[#FCA5A5] hover:border-[#5B212A] transition-colors cursor-pointer shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         </aside>
@@ -1520,6 +1547,116 @@ export function WebModeShell({
                         <li>Set an expiration and click <span className="text-[#F4F5F2]">Create</span>.</li>
                         <li>Copy the token immediately, paste it above, and click <span className="text-[#F4F5F2]">Connect</span>.</li>
                       </ol>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {section === "settings" && (
+              <div className="space-y-5 max-w-3xl cc-stagger">
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-[#F4F5F2]">Account Settings</h2>
+                    <p className="text-xs text-[#A4AAA7] mt-0.5">
+                      Your profile details, connected services, and workspace summary.
+                    </p>
+                  </div>
+                  <StatusBadge
+                    tone="mint"
+                    label={isBrowserOnly ? "Browser Cloud" : "Cloud Connected"}
+                  />
+                </div>
+
+                {/* Profile Card */}
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-6 space-y-5 cc-card-lift">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="w-16 h-16 rounded-2xl bg-[#162922] border border-[#80DDB7]/40 flex items-center justify-center font-display text-2xl font-bold text-[#B9F4D5] shrink-0">
+                        {initials}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display text-lg font-bold text-[#F4F5F2] truncate">
+                          {username}
+                        </div>
+                        <div className="font-mono text-xs text-[#80DDB7] mt-0.5">
+                          CAMPUS CLOUD Online Account
+                        </div>
+                        <div className="text-[11px] text-[#727B77] mt-1">
+                          Session mode:{" "}
+                          <span className="text-[#A4AAA7]">
+                            {isBrowserOnly ? "Browser Cloud (Vercel)" : "Connected Core Agent"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStoredToken(null);
+                        onLogout();
+                      }}
+                      className="h-9 px-4 rounded-lg border border-[#5B212A] bg-[#1F1215] text-xs font-semibold text-[#FCA5A5] hover:bg-[#2B171B] transition-colors inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+
+                {/* Workspace Summary */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {[
+                    { label: "Projects", value: projects.length },
+                    { label: "GitHub Imports", value: githubReposCount },
+                    { label: "Live Domains", value: liveDomainsCount },
+                    { label: "Linked DBs", value: dbLinks.length },
+                  ].map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="rounded-xl border border-[#303735] bg-[#111416] p-4 cc-card-lift"
+                    >
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-[#727B77]">
+                        {stat.label}
+                      </div>
+                      <div className="font-display text-2xl font-bold text-[#F4F5F2] mt-1">
+                        {stat.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Connected Integrations Summary */}
+                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
+                      Connected Integrations
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setSection("integrations")}
+                      className="text-xs text-[#80DDB7] hover:text-[#B9F4D5] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      Manage Tokens <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="p-3.5 rounded-xl border border-[#303735] bg-[#191D20] flex items-center justify-between">
+                      <span className="font-medium text-[#F4F5F2]">GitHub</span>
+                      <span className="font-mono text-[11px] text-[#B9F4D5]">
+                        {integrations?.github.connected
+                          ? integrations.github.account_label ?? "Connected"
+                          : "Disconnected"}
+                      </span>
+                    </div>
+                    <div className="p-3.5 rounded-xl border border-[#303735] bg-[#191D20] flex items-center justify-between">
+                      <span className="font-medium text-[#F4F5F2]">Vercel</span>
+                      <span className="font-mono text-[11px] text-[#B9F4D5]">
+                        {integrations?.vercel.connected
+                          ? integrations.vercel.account_label ?? "Connected"
+                          : "Disconnected"}
+                      </span>
                     </div>
                   </div>
                 </div>

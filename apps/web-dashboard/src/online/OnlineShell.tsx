@@ -19,10 +19,10 @@ const ONLINE_TO_PATH: Record<WebSection, string> = {
   databases: "/online/databases",
   domains: "/online/domains",
   integrations: "/online/integrations",
+  settings: "/online/settings",
 };
 
 function pathToWebSection(pathname: string): WebSection {
-  if (pathname.startsWith("/online/settings")) return "integrations";
   const entry = (Object.entries(ONLINE_TO_PATH) as [WebSection, string][]).find(
     ([, path]) => pathname === path || pathname.startsWith(`${path}/`)
   );

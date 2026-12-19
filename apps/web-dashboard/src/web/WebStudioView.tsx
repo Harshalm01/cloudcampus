@@ -1,8 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ExternalLink, Eye, GitBranch, Loader2, Play, RefreshCw, Rocket, Save, Upload, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, KeyRound, Loader2, Play, Plus, QrCode, RefreshCw, Rocket, Save, Sparkles, Trash2, Upload, Wrench, X } from "lucide-react";
 import { FileExplorer } from "../studio/components/FileExplorer";
 import type { StudioTreeNode } from "../studio/services/studioApi";
 import { webApi, type WebProjectItem } from "./services/webApi";
+import { AiAssistantPanel } from "./components/AiAssistantPanel";
+import { QrShareModal } from "./components/QrShareModal";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -80,6 +82,9 @@ export function WebStudioView({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [previewOpen, setPreviewOpen] = useState(project.framework === "static");
   const [previewDoc, setPreviewDoc] = useState<string>("");
+  const [previewMode, setPreviewMode] = useState<"local" | "live">(
+    project.framework !== "static" && project.production_url ? "live" : "local"
+  );
   const [deploying, setDeploying] = useState(false);
   const [deployMsg, setDeployMsg] = useState<string | null>(null);
   const [deployError, setDeployError] = useState<string | null>(null);
@@ -97,13 +102,22 @@ export function WebStudioView({
   const [customSiteName, setCustomSiteName] = useState(
     project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
   );
+  const [qrOpen, setQrOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
+  const [envOpen, setEnvOpen] = useState(false);
+  const [envVars, setEnvVars] = useState<{ key: string; value: string; is_secret: boolean }[]>([]);
+  const [envReveal, setEnvReveal] = useState<Record<number, boolean>>({});
+  const [envBusy, setEnvBusy] = useState(false);
+  const [envMsg, setEnvMsg] = useState<string | null>(null);
   const autosaveTimerRef = useRef<number | null>(null);
   const pollTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setRepoName(project.repo_full_name);
     setBranchName(project.branch ?? "main");
-  }, [project.id, project.repo_full_name, project.branch]);
+    setPublicUrl(project.production_url);
+  }, [project.id, project.repo_full_name, project.branch, project.production_url]);
 
   useEffect(() => {
     return () => {
@@ -216,36 +230,53 @@ export function WebStudioView({
 
       // Detect Vite/React/TS module entrypoints that cannot run raw inside about:srcdoc
       if (/src\s*=\s*["']\/?src\/[^"']+\.(tsx|ts|jsx)["']/i.test(html)) {
+        const liveHint = publicUrl
+          ? `<p style='margin:0.75rem 0 0;font-size:12px;color:#80ddb7;'>A live Vercel deployment is available — switch the preview toggle above to <strong>Live URL</strong> or <a href='${publicUrl}' target='_blank' rel='noreferrer' style='color:#b9f4d5;'>open it in a new tab</a>.</p>`
+          : `<p style='margin:0.75rem 0 0;font-size:12px;color:#80ddb7;'>Click <strong>Deploy Public</strong> above to build and publish it live on Vercel, then preview it right here.</p>`;
         setPreviewDoc(
-          "<html><body style='background:#070709;color:#b8b2a6;font-family:system-ui,sans-serif;padding:2rem;line-height:1.6;'>" +
-            "<div style='max-width:420px;border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:1.25rem;background:#101015;'>" +
-            "<div style='color:#38bdf8;font-size:11px;font-family:monospace;text-transform:uppercase;margin-bottom:0.5rem;'>Framework Build Required</div>" +
-            "<h3 style='color:#f5f3ee;margin:0 0 0.5rem;font-size:16px;'>" + project.name + "</h3>" +
-            "<p style='margin:0;font-size:13px;'>This project uses TypeScript/JSX modules (e.g. <code>/src/main.tsx</code>) which require a Vite build step before running in a browser.</p>" +
-            "<p style='margin:0.75rem 0 0;font-size:13px;color:#a7f3d0;'>Click <strong>Deploy Public</strong> above to build and publish it live on Vercel, or run it with Docker in CAMPUS CLOUD Desktop.</p>" +
+          "<html><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#090b0c;color:#a4aaa7;font-family:Inter,system-ui,sans-serif;padding:1.5rem;line-height:1.6;box-sizing:border-box;'>" +
+            "<div style='max-width:400px;border:1px solid #303735;border-radius:14px;padding:1.25rem;background:#111416;'>" +
+            "<div style='color:#80ddb7;font-size:10px;font-family:monospace;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:0.5rem;'>Framework Build Required</div>" +
+            `<h3 style='color:#f4f5f2;margin:0 0 0.5rem;font-size:16px;'>${project.name}</h3>` +
+            "<p style='margin:0;font-size:12px;'>This project uses TypeScript/JSX modules (e.g. <code style='color:#b9f4d5;'>/src/main.tsx</code>) which require a Vite build step before running in a browser iframe.</p>" +
+            liveHint +
             "</div></body></html>"
         );
         return;
       }
 
-      for (const cssName of ["style.css", "styles.css"]) {
-        if (!allPaths.has(cssName)) continue;
-        const cssTab = tabs.find((t) => t.path === cssName);
-        const cssRes = cssTab
-          ? { content: cssTab.content }
-          : await webApi.readFile(project.id, cssName).catch(() => null);
-        if (cssRes) {
-          html = html.replace("</head>", `<style>${cssRes.content}</style></head>`);
+      // Inline any local stylesheets referenced by <link href="...">
+      const readText = async (p: string): Promise<string | null> => {
+        const clean = p.replace(/^\.?\//, "");
+        if (!allPaths.has(clean)) return null;
+        const openTab = tabs.find((t) => t.path === clean);
+        if (openTab) return openTab.content;
+        const res = await webApi.readFile(project.id, clean).catch(() => null);
+        return res?.content ?? null;
+      };
+
+      const cssLinks = Array.from(
+        html.matchAll(/<link[^>]+rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*\/?>/gi)
+      );
+      for (const m of cssLinks) {
+        const href = m[1];
+        if (/^https?:\/\//i.test(href)) continue;
+        const css = await readText(href);
+        if (css !== null) {
+          html = html.replace(m[0], `<style>${css}</style>`);
         }
       }
 
-      if (allPaths.has("app.js")) {
-        const jsTab = tabs.find((t) => t.path === "app.js");
-        const jsRes = jsTab
-          ? { content: jsTab.content }
-          : await webApi.readFile(project.id, "app.js").catch(() => null);
-        if (jsRes) {
-          html = html.replace("</body>", `<script>${jsRes.content}</script></body>`);
+      // Inline any local scripts referenced by <script src="...">
+      const scriptTags = Array.from(
+        html.matchAll(/<script[^>]+src=["']([^"']+)["'][^>]*>\s*<\/script>/gi)
+      );
+      for (const m of scriptTags) {
+        const src = m[1];
+        if (/^https?:\/\//i.test(src)) continue;
+        const js = await readText(src);
+        if (js !== null) {
+          html = html.replace(m[0], `<script>${js}</script>`);
         }
       }
 
@@ -253,7 +284,7 @@ export function WebStudioView({
     } catch {
       // ignore
     }
-  }, [project.id, project.name, previewOpen, tabs, tree]);
+  }, [project.id, project.name, previewOpen, tabs, tree, publicUrl]);
 
   const handleGhSubmit = useCallback(async () => {
     const val = ghInput.trim();
@@ -498,8 +529,149 @@ export function WebStudioView({
           >
             <Eye className="w-3 h-3" /> Preview
           </button>
+          <button
+            onClick={async () => {
+              const next = !envOpen;
+              setEnvOpen(next);
+              if (next) {
+                setEnvMsg(null);
+                const res = await webApi.envVars(project.id).catch(() => ({ items: [] }));
+                setEnvVars(res.items);
+              }
+            }}
+            className={`h-7 px-2.5 rounded border inline-flex items-center gap-1 cursor-pointer ${
+              envOpen
+                ? "bg-[#162922] border-[#80DDB7]/40 text-[#B9F4D5]"
+                : "bg-white/5 border-transparent text-[#B8B2A6] hover:text-[#F4F5F2]"
+            }`}
+            title="Environment Variables"
+          >
+            <KeyRound className="w-3 h-3" /> Env
+          </button>
+          <button
+            onClick={() => setAiOpen((v) => !v)}
+            className={`h-7 px-2.5 rounded border inline-flex items-center gap-1 cursor-pointer ${
+              aiOpen
+                ? "bg-[#162922] border-[#80DDB7]/40 text-[#B9F4D5]"
+                : "bg-white/5 border-transparent text-[#B8B2A6] hover:text-[#F4F5F2]"
+            }`}
+            title="AI Code Assistant"
+          >
+            <Sparkles className="w-3 h-3" /> AI
+          </button>
+          {publicUrl && (
+            <button
+              onClick={() => setQrOpen(true)}
+              className="h-7 px-2.5 rounded border border-[#80DDB7]/35 bg-[#162922] text-[#B9F4D5] hover:bg-[#1E352D] inline-flex items-center gap-1 cursor-pointer"
+              title="Share & Print QR Code"
+            >
+              <QrCode className="w-3 h-3" /> QR Share
+            </button>
+          )}
         </div>
       </div>
+
+      {envOpen && (
+        <div className="px-4 py-3 border-b border-[#303735] bg-[#111416] space-y-2.5 shrink-0 animate-view-enter">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-mono text-[#B9F4D5] uppercase tracking-wider text-[11px]">
+              Environment Variables · {project.name}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEnvVars((prev) => [...prev, { key: "", value: "", is_secret: true }])}
+                className="h-7 px-2.5 rounded-lg border border-[#303735] bg-[#191D20] text-[#F4F5F2] hover:border-[#B9F4D5] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" /> Add Variable
+              </button>
+              <button
+                type="button"
+                disabled={envBusy}
+                onClick={async () => {
+                  setEnvBusy(true);
+                  setEnvMsg(null);
+                  try {
+                    const clean = envVars.filter((v) => v.key.trim());
+                    await webApi.saveEnvVars(project.id, clean);
+                    const sync = await webApi.syncEnvToVercel(project.id, customSiteName || undefined);
+                    setEnvMsg(`Saved ${clean.length} variable(s) & synced ${sync.synced} to Vercel.`);
+                  } catch (err) {
+                    setEnvMsg(err instanceof Error ? err.message : "Saved locally (Vercel sync failed).");
+                  } finally {
+                    setEnvBusy(false);
+                  }
+                }}
+                className="h-7 px-3 rounded-lg bg-[#B9F4D5] text-[#090B0C] font-semibold hover:bg-[#80DDB7] text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                {envBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                Save &amp; Sync to Vercel
+              </button>
+              <button
+                type="button"
+                onClick={() => setEnvOpen(false)}
+                className="p-1 rounded text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {envMsg && (
+            <div className="text-[11px] font-mono text-[#80DDB7]">{envMsg}</div>
+          )}
+
+          {envVars.length === 0 ? (
+            <div className="text-xs text-[#727B77] font-mono py-1">
+              No environment variables yet. Click &quot;Add Variable&quot; to add API keys (e.g. VITE_API_URL).
+            </div>
+          ) : (
+            <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+              {envVars.map((v, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    value={v.key}
+                    onChange={(e) => {
+                      const next = [...envVars];
+                      next[idx] = { ...next[idx], key: e.target.value };
+                      setEnvVars(next);
+                    }}
+                    placeholder="KEY"
+                    className="w-48 h-8 px-2.5 rounded-lg bg-[#090B0C] border border-[#303735] font-mono text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
+                  />
+                  <div className="relative flex-1">
+                    <input
+                      type={envReveal[idx] ? "text" : "password"}
+                      value={v.value}
+                      onChange={(e) => {
+                        const next = [...envVars];
+                        next[idx] = { ...next[idx], value: e.target.value };
+                        setEnvVars(next);
+                      }}
+                      placeholder="value"
+                      className="w-full h-8 pl-2.5 pr-8 rounded-lg bg-[#090B0C] border border-[#303735] font-mono text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEnvReveal((p) => ({ ...p, [idx]: !p[idx] }))}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+                    >
+                      {envReveal[idx] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEnvVars((prev) => prev.filter((_, i) => i !== idx))}
+                    className="p-1.5 rounded-lg border border-[#303735] bg-[#191D20] text-[#727B77] hover:text-[#FCA5A5] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {deployPromptOpen && (
         <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2.5 shrink-0 animate-view-enter">
@@ -710,20 +882,85 @@ export function WebStudioView({
         </div>
 
         {previewOpen && (
-          <div className="w-[38%] border-l border-white/[0.08] flex flex-col bg-[#070709] shrink-0">
-            <div className="h-9 px-3 border-b border-white/[0.08] bg-[#0D0D10] flex items-center justify-between text-xs font-mono">
-              <span className="text-[#B8B2A6]">In-Browser Live Preview</span>
-              <button onClick={() => refreshPreview(true)} className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer">
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
+          <div className="w-[38%] border-l border-[#303735]/80 flex flex-col bg-[#090B0C] shrink-0">
+            <div className="h-9 px-3 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-2 text-xs font-mono">
+              <span className="text-[#A4AAA7] truncate">In-Browser Live Preview</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {publicUrl && (
+                  <div className="flex items-center rounded border border-[#303735] overflow-hidden text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("local")}
+                      className={`px-2 py-0.5 cursor-pointer ${
+                        previewMode === "local"
+                          ? "bg-[#162922] text-[#B9F4D5]"
+                          : "text-[#727B77] hover:text-[#F4F5F2]"
+                      }`}
+                    >
+                      Local
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("live")}
+                      className={`px-2 py-0.5 cursor-pointer ${
+                        previewMode === "live"
+                          ? "bg-[#162922] text-[#B9F4D5]"
+                          : "text-[#727B77] hover:text-[#F4F5F2]"
+                      }`}
+                    >
+                      Live URL
+                    </button>
+                  </div>
+                )}
+                {publicUrl && (
+                  <a
+                    href={publicUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open live site"
+                    className="text-[#727B77] hover:text-[#B9F4D5]"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+                <button
+                  onClick={() => refreshPreview(true)}
+                  title="Refresh preview"
+                  className="text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-            <iframe
-              title="Web Mode Preview"
-              sandbox="allow-scripts"
-              srcDoc={previewDoc}
-              className="flex-1 w-full bg-white"
-            />
+            {previewMode === "live" && publicUrl ? (
+              <iframe
+                key={publicUrl}
+                title="Live Deployed Preview"
+                src={publicUrl}
+                className="flex-1 w-full bg-[#090B0C]"
+              />
+            ) : (
+              <iframe
+                title="Web Mode Preview"
+                sandbox="allow-scripts"
+                srcDoc={
+                  previewDoc ||
+                  "<html><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#090b0c;color:#727b77;font-family:monospace;font-size:12px;'>Loading preview...</body></html>"
+                }
+                className="flex-1 w-full bg-[#090B0C]"
+              />
+            )}
           </div>
+        )}
+        {aiOpen && (
+          <AiAssistantPanel
+            activeFilePath={activeTab?.path ?? null}
+            activeFileContent={activeTab?.content ?? ""}
+            deployLogs={deployLogs}
+            initialPrompt={aiInitialPrompt}
+            onClearInitialPrompt={() => setAiInitialPrompt(null)}
+            onClose={() => setAiOpen(false)}
+          />
         )}
       </div>
 
@@ -733,18 +970,40 @@ export function WebStudioView({
             <span>
               Deployment Logs {deployStatus ? `· ${deployStatus.toUpperCase()}` : ""}
             </span>
-            <button
-              type="button"
-              onClick={() => setLogsOpen(false)}
-              className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-2">
+              {deployLogs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAiOpen(true);
+                    setAiInitialPrompt("Diagnose this Vercel build error and tell me the exact fix.");
+                  }}
+                  className="h-6 px-2 rounded bg-[#162922] border border-[#80DDB7]/40 text-[#B9F4D5] text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Wrench className="w-3 h-3" /> Fix with AI
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setLogsOpen(false)}
+                className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           <pre className="flex-1 overflow-y-auto p-3 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed">
             {deployLogs.length > 0 ? deployLogs.join("\n") : "Waiting for deployment logs..."}
           </pre>
         </div>
+      )}
+
+      {qrOpen && publicUrl && (
+        <QrShareModal
+          url={publicUrl}
+          projectName={project.name}
+          onClose={() => setQrOpen(false)}
+        />
       )}
     </div>
   );
