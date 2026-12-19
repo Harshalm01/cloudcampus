@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Award, Check, Copy, Download, ExternalLink, X } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { Award, Check, Copy, Download, ExternalLink, RotateCcw, X } from "lucide-react";
 
 interface DeployCertificateModalProps {
   projectName: string;
@@ -30,6 +30,24 @@ export function DeployCertificateModal({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [author, setAuthor] = useState(builderName);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const [animKey, setAnimKey] = useState(0);
+  const [flashing, setFlashing] = useState(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+
+  const handleMove = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    setTilt({
+      rx: (0.5 - py) * 11,
+      ry: (px - 0.5) * 13,
+      gx: px * 100,
+      gy: py * 100,
+      active: true,
+    });
+  };
+
+  const resetTilt = () => setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
 
   const serial = makeSerial(projectName, url);
   const dateStr = new Date().toLocaleDateString("en-IN", {
@@ -255,6 +273,8 @@ export function DeployCertificateModal({
   const handleDownload = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    setFlashing(true);
+    window.setTimeout(() => setFlashing(false), 400);
     const link = document.createElement("a");
     link.download = `${projectName.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}-launch-certificate.png`;
     link.href = canvas.toDataURL("image/png");
@@ -297,21 +317,76 @@ export function DeployCertificateModal({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg border border-[#303735] text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAnimKey((k) => k + 1)}
+              className="h-8 px-3 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-[11px] font-mono text-[#B9F4D5] inline-flex items-center gap-1.5 cursor-pointer"
+              title="Replay 3D reveal animation"
+            >
+              <RotateCcw className="w-3 h-3" /> Replay Reveal
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg border border-[#303735] text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Live Canvas Preview */}
-        <div className="rounded-xl border border-[#303735] bg-[#090B0C] overflow-hidden shadow-inner">
-          <canvas
-            ref={canvasRef}
-            className="w-full h-auto block"
-          />
+        {/* Live 3D Holographic Certificate Preview */}
+        <div
+          className="cc-3d-stage"
+          onMouseMove={handleMove}
+          onMouseLeave={resetTilt}
+        >
+          <div
+            key={animKey}
+            className="relative rounded-xl border border-[#303735] bg-[#090B0C] overflow-hidden shadow-2xl cc-cert-entrance transition-transform duration-150 ease-out"
+            style={
+              tilt.active
+                ? { transform: `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)` }
+                : undefined
+            }
+          >
+            <canvas
+              ref={canvasRef}
+              className="w-full h-auto block"
+            />
+
+            {/* Diagonal Holographic Foil Sweep on Entrance */}
+            <div
+              className="pointer-events-none absolute inset-y-0 w-1/3 cc-cert-foil"
+              style={{
+                background:
+                  "linear-gradient(90deg, transparent, rgba(185,244,213,0.28), rgba(103,232,249,0.22), rgba(244,245,242,0.18), transparent)",
+              }}
+            />
+
+            {/* Interactive Cursor Foil Glare */}
+            <div
+              className="pointer-events-none absolute inset-0 transition-opacity duration-200"
+              style={{
+                opacity: tilt.active ? 1 : 0,
+                background: `radial-gradient(360px circle at ${tilt.gx}% ${tilt.gy}%, rgba(185,244,213,0.18), rgba(103,232,249,0.08) 40%, transparent 70%)`,
+              }}
+            />
+
+            {/* Animated Slamming Verified Stamp Overlay */}
+            <div className="pointer-events-none absolute right-[29%] bottom-[13%] cc-cert-stamp">
+              <div className="w-20 h-20 rounded-full border-2 border-[#B9F4D5]/70 bg-[#162922]/55 flex flex-col items-center justify-center shadow-[0_0_20px_rgba(185,244,213,0.35)]">
+                <span className="font-mono text-[9px] font-bold tracking-widest text-[#B9F4D5]">VERIFIED</span>
+                <span className="font-mono text-[11px] font-extrabold tracking-widest text-[#F4F5F2]">LIVE</span>
+              </div>
+            </div>
+
+            {/* Camera Shutter Mint Flash on Download */}
+            {flashing && (
+              <div className="pointer-events-none absolute inset-0 bg-[#B9F4D5] cc-cert-flash" />
+            )}
+          </div>
         </div>
 
         {/* Builder Name + Actions */}
