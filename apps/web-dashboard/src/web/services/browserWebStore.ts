@@ -354,16 +354,29 @@ export const browserWebStore = {
     };
 
     const skipDirs = ["node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "__pycache__/"];
+    const skipFiles = /(^|\/)(package-lock\.json|bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|.*\.tsbuildinfo)$/i;
     const binaryExt = /\.(png|jpe?g|gif|webp|ico|exe|zip|tar|gz|pdf|woff2?|ttf|eot|mp4|mp3|pyc)$/i;
+    const isPriority = (p: string) =>
+      !p.includes("/") || /^(src\/|public\/)/.test(p);
+
     const candidates = (treeData.tree ?? [])
       .filter(
         (item) =>
           item.type === "blob" &&
-          (item.size ?? 0) < 200_000 &&
+          (item.size ?? 0) < 250_000 &&
           !skipDirs.some((d) => item.path.startsWith(d) || item.path.includes(`/${d}`)) &&
+          !skipFiles.test(item.path) &&
           !binaryExt.test(item.path)
       )
-      .slice(0, 60);
+      .sort((a, b) => {
+        const ap = isPriority(a.path) ? 0 : 1;
+        const bp = isPriority(b.path) ? 0 : 1;
+        if (ap !== bp) return ap - bp;
+        const aDepth = a.path.split("/").length;
+        const bDepth = b.path.split("/").length;
+        return aDepth - bDepth || a.path.localeCompare(b.path);
+      })
+      .slice(0, 150);
 
     const files: Record<string, string> = {};
     const decodeBase64Utf8 = (b64: string): string => {
