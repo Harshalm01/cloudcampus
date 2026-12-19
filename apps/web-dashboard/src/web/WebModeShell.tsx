@@ -24,7 +24,7 @@ import {
   Upload,
 } from "lucide-react";
 import { CampusCloudLogoMark } from "../public/PublicLayout";
-import { isBrowserWebMode } from "./services/browserWebStore";
+import { isBrowserWebMode, browserWebStore } from "./services/browserWebStore";
 import { StatusBadge } from "../design-system/primitives";
 import { setStoredToken } from "../lib/api";
 import { WebStudioView } from "./WebStudioView";
@@ -864,6 +864,7 @@ export function WebModeShell({
                         project={p}
                         isActive={activeProject?.id === p.id}
                         exportUrl={webApi.exportZipUrl(p.id)}
+                        onExport={isBrowserOnly ? () => browserWebStore.downloadProjectZip(p.id) : undefined}
                         onOpenStudio={() => openStudioWith3D(p)}
                         onDelete={async () => {
                           if (!window.confirm(`Delete '${p.name}'?`)) return;

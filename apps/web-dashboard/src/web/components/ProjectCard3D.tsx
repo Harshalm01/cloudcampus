@@ -6,6 +6,7 @@ interface ProjectCard3DProps {
   project: WebProjectItem;
   isActive: boolean;
   exportUrl: string;
+  onExport?: () => void;
   onOpenStudio: () => void;
   onDelete: () => void;
 }
@@ -14,6 +15,7 @@ export function ProjectCard3D({
   project,
   isActive,
   exportUrl,
+  onExport,
   onOpenStudio,
   onDelete,
 }: ProjectCard3DProps) {
@@ -144,13 +146,24 @@ export function ProjectCard3D({
                 >
                   <Info className="w-3.5 h-3.5" />
                 </button>
-                <a
-                  href={exportUrl}
-                  title="Export ZIP"
-                  className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-[#A4AAA7] hover:text-[#F4F5F2] transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                </a>
+                {onExport ? (
+                  <button
+                    type="button"
+                    onClick={onExport}
+                    title="Export ZIP"
+                    className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-[#A4AAA7] hover:text-[#F4F5F2] transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <a
+                    href={exportUrl}
+                    title="Export ZIP"
+                    className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-[#A4AAA7] hover:text-[#F4F5F2] transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={onDelete}

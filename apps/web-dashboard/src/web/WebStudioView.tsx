@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, GitCommitHorizontal, Image as ImageIcon, KeyRound, Loader2, Monitor, Palette, Play, Plus, QrCode, RefreshCw, Rocket, Save, Smartphone, Tablet, Trash2, Upload, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, GitCommitHorizontal, Loader2, Monitor, Play, Plus, RefreshCw, Rocket, Save, Smartphone, Tablet, Trash2, Upload, X } from "lucide-react";
 import { FileExplorer } from "../studio/components/FileExplorer";
 import type { StudioTreeNode } from "../studio/services/studioApi";
 import { webApi, type WebProjectItem } from "./services/webApi";
@@ -549,66 +549,6 @@ export function WebStudioView({
             {deploying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
             {deploying ? "Deploying..." : "Deploy Public"}
           </button>
-          <button
-            onClick={() => setPreviewOpen((v) => !v)}
-            className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
-              previewOpen
-                ? "bg-[#191D20] border-[#80DDB7]/50 text-[#F4F5F2]"
-                : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" /> Preview
-          </button>
-          <button
-            onClick={async () => {
-              const next = !envOpen;
-              setEnvOpen(next);
-              if (next) {
-                setEnvMsg(null);
-                const res = await webApi.envVars(project.id).catch(() => ({ items: [] }));
-                setEnvVars(res.items);
-              }
-            }}
-            className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
-              envOpen
-                ? "bg-[#162922] border-[#80DDB7]/60 text-[#B9F4D5]"
-                : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
-            }`}
-            title="Environment Variables"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-[#80DDB7]" /> Env
-          </button>
-          <button
-            onClick={() => setRightDrawer((d) => (d === "assets" ? null : "assets"))}
-            className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
-              rightDrawer === "assets"
-                ? "bg-[#162922] border-[#80DDB7]/60 text-[#B9F4D5]"
-                : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
-            }`}
-            title="Images & SVG Assets"
-          >
-            <ImageIcon className="w-3.5 h-3.5 text-[#80DDB7]" /> Assets
-          </button>
-          <button
-            onClick={() => setRightDrawer((d) => (d === "snippets" ? null : "snippets"))}
-            className={`h-9 px-3.5 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
-              rightDrawer === "snippets"
-                ? "bg-[#162922] border-[#80DDB7]/60 text-[#B9F4D5]"
-                : "bg-[#111416] border-[#303735] text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/40"
-            }`}
-            title="Color Tokens & UI Snippets"
-          >
-            <Palette className="w-3.5 h-3.5 text-[#B9F4D5]" /> Snippets
-          </button>
-          {publicUrl && (
-            <button
-              onClick={() => setQrOpen(true)}
-              className="h-9 px-3.5 rounded-xl border border-[#80DDB7]/50 bg-[#162922] text-[#B9F4D5] hover:bg-[#1E352D] font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer"
-              title="Share & Print QR Code"
-            >
-              <QrCode className="w-3.5 h-3.5" /> QR Share
-            </button>
-          )}
         </div>
       </div>
 

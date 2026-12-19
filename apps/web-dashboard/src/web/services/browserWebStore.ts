@@ -582,6 +582,34 @@ export const browserWebStore = {
       name: slug,
       files: fileRefs,
     };
+    // If the project has a root index.html without a Vite/Next/React build script,
+    // tell Vercel to serve the root directory "." so a sibling public/ folder doesn't cause 404.
+    const pkgText = projFiles["package.json"];
+    const hasRootIndex = "index.html" in projFiles;
+    let hasFrameworkBuild = false;
+    if (pkgText) {
+      try {
+        const pkg = JSON.parse(pkgText) as { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+        const buildScript = pkg.scripts?.build ?? "";
+        const allDeps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+        hasFrameworkBuild = Boolean(
+          /vite|next|react-scripts|astro|nuxt|svelte/.test(buildScript) ||
+          allDeps.vite ||
+          allDeps.next ||
+          allDeps["react-scripts"]
+        );
+      } catch {
+        // ignore invalid package.json
+      }
+    }
+    if (hasRootIndex && !hasFrameworkBuild) {
+      payload.projectSettings = {
+        framework: null,
+        buildCommand: "",
+        installCommand: "",
+        outputDirectory: ".",
+      };
+    }
     if (target === "production") {
       payload.target = "production";
     }
@@ -890,6 +918,108 @@ export const browserWebStore = {
       throw new Error(err?.error?.message || `Vercel env sync failed (${res.status}). Deploy the project once first if it doesn't exist on Vercel yet.`);
     }
     return { synced: vars.length };
+  },
+
+  downloadProjectZip: (projectId: string) => {
+    const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+    const proj = projects.find((p) => p.id === projectId);
+    if (!proj) return;
+    const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
+    const projFiles = allFiles[projectId] ?? {};
+    const entries = Object.entries(projFiles);
+    if (entries.length === 0) return;
+
+    const enc = new TextEncoder();
+    const crcTable = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      crcTable[i] = c >>> 0;
+    }
+    const crc32 = (data: Uint8Array) => {
+      let c = 0xffffffff;
+      for (let i = 0; i < data.length; i++) c = crcTable[(c ^ data[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+
+    const chunks: Uint8Array[] = [];
+    const centralDir: Uint8Array[] = [];
+    let offset = 0;
+
+    for (const [name, content] of entries) {
+      const nameBytes = enc.encode(name);
+      const dataBytes = enc.encode(content);
+      const crc = crc32(dataBytes);
+
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, dataBytes.length, true);
+      lv.setUint32(22, dataBytes.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+
+      chunks.push(local, dataBytes);
+
+      const cd = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(cd.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, dataBytes.length, true);
+      cv.setUint32(24, dataBytes.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      cd.set(nameBytes, 46);
+      centralDir.push(cd);
+
+      offset += local.length + dataBytes.length;
+    }
+
+    const cdSize = centralDir.reduce((s, a) => s + a.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    const parts = [...chunks, ...centralDir, eocd];
+    const totalLen = parts.reduce((sum, p) => sum + p.byteLength, 0);
+    const merged = new Uint8Array(totalLen);
+    let pos = 0;
+    for (const p of parts) {
+      merged.set(p, pos);
+      pos += p.byteLength;
+    }
+    const blob = new Blob([merged], { type: "application/zip" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${proj.slug || "project"}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
   },
 };
 
