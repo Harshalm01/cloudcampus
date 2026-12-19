@@ -218,25 +218,25 @@ export const webApi = {
       { method: "POST", body: JSON.stringify({ branch }) }
     );
   },
-  deploy: async (projectId: string, target: "production" | "preview" = "production") => {
-    if (isBrowserWebMode()) {
-      throw new Error("Direct Vercel deployments require the backend API. Connect a backend or push your project to GitHub to deploy on Vercel.");
-    }
-    return webFetch<{ id: string; status: string; url: string | null }>(
-      `/api/v1/web/projects/${encodeURIComponent(projectId)}/deploy`,
-      { method: "POST", body: JSON.stringify({ provider: "vercel", target }) }
-    );
-  },
+  deploy: async (projectId: string, target: "production" | "preview" = "production") =>
+    isBrowserWebMode()
+      ? browserWebStore.deploy(projectId, target)
+      : webFetch<{ id: string; status: string; url: string | null }>(
+          `/api/v1/web/projects/${encodeURIComponent(projectId)}/deploy`,
+          { method: "POST", body: JSON.stringify({ provider: "vercel", target }) }
+        ),
   deployments: async (projectId: string) =>
     isBrowserWebMode()
-      ? { items: [] }
+      ? browserWebStore.deployments(projectId)
       : webFetch<{
           items: { id: string; provider: string; status: string; url: string | null; target: string; created_at: string | null }[];
         }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/deployments`),
-  refreshDeployment: (deploymentId: string) =>
-    webFetch<{ id: string; status: string; url: string | null; logs: string[] }>(
-      `/api/v1/web/deployments/${encodeURIComponent(deploymentId)}/refresh`
-    ),
+  refreshDeployment: async (deploymentId: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.refreshDeployment(deploymentId)
+      : webFetch<{ id: string; status: string; url: string | null; logs: string[] }>(
+          `/api/v1/web/deployments/${encodeURIComponent(deploymentId)}/refresh`
+        ),
   envVars: async (projectId: string) =>
     isBrowserWebMode()
       ? browserWebStore.envVars(projectId)

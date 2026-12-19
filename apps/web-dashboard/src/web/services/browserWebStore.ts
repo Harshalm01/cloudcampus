@@ -6,6 +6,17 @@ const FILES_KEY = "cc_browser_web_files_v1";
 const ENVS_KEY = "cc_browser_web_envs_v1";
 const DBS_KEY = "cc_browser_web_dbs_v1";
 const INTEGRATIONS_KEY = "cc_browser_web_integrations_v1";
+const DEPLOYMENTS_KEY = "cc_browser_web_deployments_v1";
+
+interface BrowserDeployment {
+  id: string;
+  project_id: string;
+  provider: string;
+  status: string;
+  url: string | null;
+  target: string;
+  created_at: string;
+}
 
 let browserModeActive = false;
 
@@ -425,6 +436,130 @@ export const browserWebStore = {
     writeJson(PROJECTS_KEY, projects);
     writeJson(FILES_KEY, allFiles);
     return proj;
+  },
+
+  deploy: async (projectId: string, target: "production" | "preview" = "production") => {
+    const token = browserWebStore.integrations().vercel.token;
+    if (!token) {
+      throw new Error("Connect your Vercel Personal Access Token in Integrations first.");
+    }
+    const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+    const proj = projects.find((p) => p.id === projectId);
+    if (!proj) {
+      throw new Error("Project not found in browser workspace.");
+    }
+    const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
+    const projFiles = allFiles[projectId] ?? {};
+    const entries = Object.entries(projFiles);
+    if (entries.length === 0) {
+      throw new Error("Project has no files to deploy. Import or create files first.");
+    }
+
+    const slug = proj.name
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "campuscloud-app";
+
+    const payload: Record<string, unknown> = {
+      name: slug,
+      files: entries.map(([file, data]) => ({ file, data })),
+    };
+    if (target === "production") {
+      payload.target = "production";
+    }
+
+    const res = await fetch("https://api.vercel.com/v13/deployments?skipAutoDetectionConfirmation=1", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      readyState?: string;
+      url?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.id) {
+      throw new Error(data?.error?.message || `Vercel deployment failed (${res.status}).`);
+    }
+
+    const statusRaw = (data.readyState ?? "queued").toLowerCase();
+    const status = statusRaw === "ready" ? "ready" : statusRaw === "error" || statusRaw === "canceled" ? "error" : "building";
+    const url = data.url ? (data.url.startsWith("http") ? data.url : `https://${data.url}`) : null;
+
+    const dep: BrowserDeployment = {
+      id: data.id,
+      project_id: projectId,
+      provider: "vercel",
+      status,
+      url,
+      target,
+      created_at: new Date().toISOString(),
+    };
+    const deps = readJson<BrowserDeployment[]>(DEPLOYMENTS_KEY, []);
+    deps.unshift(dep);
+    writeJson(DEPLOYMENTS_KEY, deps);
+
+    if (url) {
+      proj.production_url = target === "production" ? url : proj.production_url;
+      proj.preview_url = target === "preview" ? url : proj.preview_url;
+      proj.updated_at = new Date().toISOString();
+      writeJson(PROJECTS_KEY, projects);
+    }
+
+    return { id: dep.id, status: dep.status, url: dep.url };
+  },
+
+  deployments: (projectId: string) => {
+    const deps = readJson<BrowserDeployment[]>(DEPLOYMENTS_KEY, []);
+    return { items: deps.filter((d) => d.project_id === projectId) };
+  },
+
+  refreshDeployment: async (deploymentId: string) => {
+    const token = browserWebStore.integrations().vercel.token;
+    if (!token) {
+      throw new Error("Vercel token not connected.");
+    }
+    const headers = { Authorization: `Bearer ${token}` };
+    const [infoRes, eventsRes] = await Promise.all([
+      fetch(`https://api.vercel.com/v13/deployments/${encodeURIComponent(deploymentId)}`, { headers }),
+      fetch(`https://api.vercel.com/v3/deployments/${encodeURIComponent(deploymentId)}/events`, { headers }),
+    ]);
+
+    const info = (await infoRes.json().catch(() => ({}))) as { readyState?: string; url?: string };
+    const events = eventsRes.ok ? ((await eventsRes.json().catch(() => [])) as { text?: string; payload?: { text?: string } }[]) : [];
+    const logs = Array.isArray(events)
+      ? events.map((ev) => ev.text ?? ev.payload?.text ?? "").filter(Boolean)
+      : [];
+
+    const statusRaw = (info.readyState ?? "building").toLowerCase();
+    const status = statusRaw === "ready" ? "ready" : statusRaw === "error" || statusRaw === "canceled" ? "error" : "building";
+    const url = info.url ? (info.url.startsWith("http") ? info.url : `https://${info.url}`) : null;
+
+    const deps = readJson<BrowserDeployment[]>(DEPLOYMENTS_KEY, []);
+    const found = deps.find((d) => d.id === deploymentId);
+    if (found) {
+      found.status = status;
+      if (url) found.url = url;
+      writeJson(DEPLOYMENTS_KEY, deps);
+      if (url && status === "ready") {
+        const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+        const proj = projects.find((p) => p.id === found.project_id);
+        if (proj) {
+          if (found.target === "production") proj.production_url = url;
+          else proj.preview_url = url;
+          proj.updated_at = new Date().toISOString();
+          writeJson(PROJECTS_KEY, projects);
+        }
+      }
+    }
+
+    return { id: deploymentId, status, url, logs };
   },
 };
 
