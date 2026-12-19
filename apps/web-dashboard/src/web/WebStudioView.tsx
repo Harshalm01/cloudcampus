@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Eye, RefreshCw, Save, X } from "lucide-react";
+import { Check, ExternalLink, Eye, Loader2, Play, RefreshCw, Rocket, Save, X } from "lucide-react";
 import { FileExplorer } from "../studio/components/FileExplorer";
 import type { StudioTreeNode } from "../studio/services/studioApi";
 import { webApi, type WebProjectItem } from "./services/webApi";
@@ -48,6 +48,10 @@ export function WebStudioView({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [previewOpen, setPreviewOpen] = useState(project.framework === "static");
   const [previewDoc, setPreviewDoc] = useState<string>("");
+  const [deploying, setDeploying] = useState(false);
+  const [deployMsg, setDeployMsg] = useState<string | null>(null);
+  const [deployError, setDeployError] = useState<string | null>(null);
+  const [publicUrl, setPublicUrl] = useState<string | null>(project.production_url);
   const autosaveTimerRef = useRef<number | null>(null);
 
   const activeTab = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
@@ -128,17 +132,23 @@ export function WebStudioView({
   }, [activeTab, saveTab]);
 
   // Assemble live HTML/CSS/JS preview in browser
-  const refreshPreview = useCallback(async () => {
-    if (!previewOpen) return;
+  const refreshPreview = useCallback(async (forceOpen = false) => {
+    if (!previewOpen && !forceOpen) return;
     try {
-      const htmlRes = await webApi.readFile(project.id, "index.html").catch(() => null);
+      const htmlTab = tabs.find((t) => t.path === "index.html");
+      const htmlRes = htmlTab
+        ? { content: htmlTab.content }
+        : await webApi.readFile(project.id, "index.html").catch(() => null);
       if (!htmlRes) {
-        setPreviewDoc("<html><body style='background:#070709;color:#b8b2a6;font-family:sans-serif;padding:2rem;'>No index.html found for in-browser preview.</body></html>");
+        setPreviewDoc("<html><body style='background:#070709;color:#b8b2a6;font-family:sans-serif;padding:2rem;'>No index.html found for in-browser preview. Use Deploy Public for framework builds (React/Vite/Node/Next.js).</body></html>");
         return;
       }
       let html = htmlRes.content;
-      const cssTab = tabs.find((t) => t.path === "style.css");
-      const cssRes = cssTab ? { content: cssTab.content } : await webApi.readFile(project.id, "style.css").catch(() => null);
+      const cssTab = tabs.find((t) => t.path === "style.css" || t.path === "styles.css");
+      const cssRes = cssTab
+        ? { content: cssTab.content }
+        : (await webApi.readFile(project.id, "style.css").catch(() => null)) ??
+          (await webApi.readFile(project.id, "styles.css").catch(() => null));
       if (cssRes) {
         html = html.replace("</head>", `<style>${cssRes.content}</style></head>`);
       }
@@ -152,6 +162,51 @@ export function WebStudioView({
       // ignore
     }
   }, [project.id, previewOpen, tabs]);
+
+  const handleRun = useCallback(async () => {
+    if (activeTab?.dirty) {
+      await saveTab(activeTab);
+    }
+    setPreviewOpen(true);
+    await refreshPreview(true);
+  }, [activeTab, saveTab, refreshPreview]);
+
+  const handleDeployPublic = useCallback(async () => {
+    setDeploying(true);
+    setDeployError(null);
+    setDeployMsg("Deploying publicly to Vercel...");
+    try {
+      if (activeTab?.dirty) {
+        await saveTab(activeTab);
+      }
+      const dep = await webApi.deploy(project.id, "production");
+      if (dep.url) {
+        setPublicUrl(dep.url);
+        setDeployMsg("Public deployment live");
+      } else {
+        setDeployMsg(`Deployment started (${dep.status})`);
+      }
+      // Refresh once after a short moment to pick up final URL/status
+      window.setTimeout(async () => {
+        try {
+          const ref = await webApi.refreshDeployment(dep.id);
+          if (ref.url) setPublicUrl(ref.url);
+          setDeployMsg(`Status: ${ref.status}`);
+        } catch {
+          // ignore poll errors
+        }
+      }, 2500);
+    } catch (err) {
+      setDeployMsg(null);
+      setDeployError(
+        err instanceof Error
+          ? err.message
+          : "Public deploy failed. Connect your Vercel token in Integrations."
+      );
+    } finally {
+      setDeploying(false);
+    }
+  }, [activeTab, saveTab, project.id]);
 
   useEffect(() => {
     refreshPreview();
@@ -189,6 +244,20 @@ export function WebStudioView({
             </button>
           )}
           <button
+            onClick={handleRun}
+            className="h-7 px-2.5 rounded bg-[#34D399]/15 border border-[#34D399]/40 text-[#34D399] hover:bg-[#34D399]/25 inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Play className="w-3 h-3" /> Run
+          </button>
+          <button
+            onClick={handleDeployPublic}
+            disabled={deploying}
+            className="h-7 px-2.5 rounded bg-[#F5F3EE] text-[#070709] hover:bg-white font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          >
+            {deploying ? <Loader2 className="w-3 h-3 animate-spin" /> : <Rocket className="w-3 h-3" />}
+            Deploy Public
+          </button>
+          <button
             onClick={() => setPreviewOpen((v) => !v)}
             className={`h-7 px-2.5 rounded border inline-flex items-center gap-1 cursor-pointer ${
               previewOpen
@@ -200,6 +269,28 @@ export function WebStudioView({
           </button>
         </div>
       </div>
+
+      {(deployMsg || deployError || publicUrl) && (
+        <div
+          className={`px-4 py-1.5 border-b text-[11px] font-mono flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+            deployError
+              ? "bg-[#1F1215] border-[#5B212A] text-[#FCA5A5]"
+              : "bg-[#0D1412] border-[#34D399]/25 text-[#A7F3D0]"
+          }`}
+        >
+          <span>{deployError ?? deployMsg ?? "Public URL ready"}</span>
+          {publicUrl && (
+            <a
+              href={publicUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[#38BDF8] hover:underline inline-flex items-center gap-1"
+            >
+              {publicUrl} <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
+        </div>
+      )}
 
       {/* Main Split: Explorer | Monaco | Browser Preview */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -289,7 +380,7 @@ export function WebStudioView({
           <div className="w-[38%] border-l border-white/[0.08] flex flex-col bg-[#070709] shrink-0">
             <div className="h-9 px-3 border-b border-white/[0.08] bg-[#0D0D10] flex items-center justify-between text-xs font-mono">
               <span className="text-[#B8B2A6]">In-Browser Live Preview</span>
-              <button onClick={refreshPreview} className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer">
+              <button onClick={() => refreshPreview(true)} className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer">
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
             </div>
