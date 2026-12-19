@@ -57,10 +57,12 @@ export function WebAuthGate({ onAuthenticated, onBackHome }: WebAuthGateProps) {
   const [shakeOtp, setShakeOtp] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [devOtp, setDevOtp] = useState<string | null>(null);
+  const [otpChallenge, setOtpChallenge] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const googleInitRef = useRef<string | null>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const otpCode = digits.join("");
@@ -94,24 +96,27 @@ export function WebAuthGate({ onAuthenticated, onBackHome }: WebAuthGateProps) {
 
     const initGoogle = () => {
       if (!window.google?.accounts?.id || !googleBtnRef.current) return;
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (resp) => {
-          if (!resp.credential) return;
-          setError(null);
-          setBusy(true);
-          try {
-            const auth = await webApi.googleSignIn(resp.credential);
-            setStoredToken(auth.token);
-            setStep("verified");
-            window.setTimeout(() => onAuthenticated(auth.username), 480);
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Google Sign-In failed.");
-          } finally {
-            setBusy(false);
-          }
-        },
-      });
+      if (googleInitRef.current !== googleClientId) {
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: async (resp) => {
+            if (!resp.credential) return;
+            setError(null);
+            setBusy(true);
+            try {
+              const auth = await webApi.googleSignIn(resp.credential);
+              setStoredToken(auth.token);
+              setStep("verified");
+              window.setTimeout(() => onAuthenticated(auth.username), 480);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Google Sign-In failed.");
+            } finally {
+              setBusy(false);
+            }
+          },
+        });
+        googleInitRef.current = googleClientId;
+      }
       googleBtnRef.current.innerHTML = "";
       window.google.accounts.id.renderButton(googleBtnRef.current, {
         theme: "filled_black",
@@ -142,7 +147,7 @@ export function WebAuthGate({ onAuthenticated, onBackHome }: WebAuthGateProps) {
       setError(null);
       setBusy(true);
       try {
-        const res = await webApi.verifyOtp(email.trim(), codeToVerify);
+        const res = await webApi.verifyOtp(email.trim(), codeToVerify, otpChallenge);
         setStoredToken(res.token);
         setStep("verified");
         window.setTimeout(() => onAuthenticated(res.username), 500);
@@ -154,17 +159,21 @@ export function WebAuthGate({ onAuthenticated, onBackHome }: WebAuthGateProps) {
         setBusy(false);
       }
     },
-    [busy, email, onAuthenticated]
+    [busy, email, onAuthenticated, otpChallenge]
   );
 
   async function requestOtpCode() {
     setError(null);
     setDevOtp(null);
+    setOtpChallenge(null);
     setBusy(true);
     try {
       const res = await webApi.requestOtp(email.trim());
       if (res.delivery === "local_dev" && res.dev_otp) {
         setDevOtp(res.dev_otp);
+      }
+      if (res.challenge) {
+        setOtpChallenge(res.challenge);
       }
       setDigits(["", "", "", "", "", ""]);
       setStep("otp");

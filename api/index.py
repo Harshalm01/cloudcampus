@@ -270,7 +270,7 @@ class handler(BaseHTTPRequestHandler):
             cookie = f"cc_otp_challenge={challenge}; Path=/; Max-Age={_OTP_TTL_SECONDS}; HttpOnly; SameSite=Lax; Secure"
             self._send_json(
                 200,
-                {"sent": True, "email": email, "delivery": "smtp"},
+                {"sent": True, "email": email, "delivery": "smtp", "challenge": challenge},
                 cookies=[cookie],
             )
             return
@@ -279,15 +279,26 @@ class handler(BaseHTTPRequestHandler):
             body = self._read_json()
             email = str(body.get("email", "")).strip().lower()
             code = str(body.get("code", "")).strip()
-            challenge = self._cookies().get("cc_otp_challenge", "")
-            payload = _verify_token(challenge) if challenge else None
+            challenge = str(body.get("challenge") or "").strip() or self._cookies().get("cc_otp_challenge", "")
+            if not challenge:
+                self._send_json(
+                    401,
+                    {"detail": {"code": "OTP_MISSING_CHALLENGE", "message": "OTP session missing. Click Resend OTP and try again."}},
+                )
+                return
+            payload = _verify_token(challenge)
+            if not payload:
+                self._send_json(
+                    401,
+                    {"detail": {"code": "OTP_EXPIRED", "message": "OTP expired or invalid session. Click Resend OTP."}},
+                )
+                return
             expected_hash = hashlib.sha256(f"{email}:{code}".encode("utf-8")).hexdigest()
-            if (
-                not payload
-                or payload.get("email") != email
-                or not hmac.compare_digest(str(payload.get("h", "")), expected_hash)
-            ):
-                self._send_json(401, {"detail": {"code": "OTP_INVALID", "message": "Invalid or expired OTP code."}})
+            if payload.get("email") != email or not hmac.compare_digest(str(payload.get("h", "")), expected_hash):
+                self._send_json(
+                    401,
+                    {"detail": {"code": "OTP_INVALID", "message": "Incorrect 6-digit code. Please check your latest email."}},
+                )
                 return
 
             name = email.split("@", 1)[0]

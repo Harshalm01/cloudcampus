@@ -61,17 +61,17 @@ export const webApi = {
       "/api/v1/web/auth/config"
     ),
   requestOtp: (email: string) =>
-    webFetch<{ sent: boolean; email: string; delivery: "smtp" | "local_dev"; dev_otp?: string }>(
+    webFetch<{ sent: boolean; email: string; delivery: "smtp" | "local_dev"; dev_otp?: string; challenge?: string }>(
       "/api/v1/web/auth/otp/request",
       {
         method: "POST",
         body: JSON.stringify({ email }),
       }
     ),
-  verifyOtp: (email: string, code: string) =>
+  verifyOtp: (email: string, code: string, challenge?: string | null) =>
     webFetch<{ token: string; username: string; email: string }>("/api/v1/web/auth/otp/verify", {
       method: "POST",
-      body: JSON.stringify({ email, code }),
+      body: JSON.stringify({ email, code, ...(challenge ? { challenge } : {}) }),
     }),
   googleSignIn: (id_token: string) =>
     webFetch<{ token: string; username: string; email: string }>("/api/v1/web/auth/google", {

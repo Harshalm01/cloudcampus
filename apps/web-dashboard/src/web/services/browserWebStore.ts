@@ -339,7 +339,7 @@ export const browserWebStore = {
       throw new Error(`Failed to fetch repository tree for ${payload.full_name} (${treeRes.status}).`);
     }
     const treeData = (await treeRes.json()) as {
-      tree?: { path: string; type: string; size?: number }[];
+      tree?: { path: string; type: string; size?: number; sha?: string }[];
     };
 
     const skipDirs = ["node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "__pycache__/"];
@@ -352,24 +352,53 @@ export const browserWebStore = {
           !skipDirs.some((d) => item.path.startsWith(d) || item.path.includes(`/${d}`)) &&
           !binaryExt.test(item.path)
       )
-      .slice(0, 40);
+      .slice(0, 60);
 
     const files: Record<string, string> = {};
+    const decodeBase64Utf8 = (b64: string): string => {
+      const clean = b64.replace(/\s+/g, "");
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return new TextDecoder("utf-8").decode(bytes);
+    };
+
     await Promise.all(
       candidates.map(async (item) => {
         try {
-          const rawRes = await fetch(
-            `https://raw.githubusercontent.com/${payload.full_name}/${encodeURIComponent(payload.branch)}/${item.path}`,
-            token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
-          );
-          if (rawRes.ok) {
-            files[item.path] = await rawRes.text();
+          if (item.sha) {
+            const blobRes = await fetch(
+              `https://api.github.com/repos/${payload.full_name}/git/blobs/${item.sha}`,
+              { headers }
+            );
+            if (blobRes.ok) {
+              const blob = (await blobRes.json()) as { content?: string; encoding?: string };
+              if (blob.content && blob.encoding === "base64") {
+                files[item.path] = decodeBase64Utf8(blob.content);
+                return;
+              }
+            }
+          }
+          // Fallback for unauthenticated public repos (no Authorization header so CORS succeeds)
+          if (!token) {
+            const rawRes = await fetch(
+              `https://raw.githubusercontent.com/${payload.full_name}/${encodeURIComponent(payload.branch)}/${item.path}`
+            );
+            if (rawRes.ok) {
+              files[item.path] = await rawRes.text();
+            }
           }
         } catch {
           // skip unreadable individual files
         }
       })
     );
+
+    if (candidates.length > 0 && Object.keys(files).length === 0) {
+      throw new Error(
+        `Could not download files from ${payload.full_name}. Check your GitHub token permissions (Contents: Read) or rate limit.`
+      );
+    }
 
     const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
     const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});

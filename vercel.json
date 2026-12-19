@@ -2,6 +2,14 @@
   "framework": "vite",
   "buildCommand": "cd apps/web-dashboard && npm install && npm run build",
   "outputDirectory": "apps/web-dashboard/dist",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/((?!api/|assets/|downloads/).*)", "destination": "/index.html" }
