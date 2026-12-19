@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import httpx
@@ -64,7 +65,7 @@ class VercelDeploymentProvider(DeploymentProvider):
         target: str = "production",
     ) -> ExternalDeploymentResult:
         headers = self._headers(token)
-        files_payload: list[dict] = []
+        files_to_upload: list[tuple[str, bytes, str]] = []
 
         for dirpath, dirnames, filenames in os.walk(workspace_dir):
             dirnames[:] = [d for d in dirnames if d not in _IGNORED]
@@ -73,24 +74,32 @@ class VercelDeploymentProvider(DeploymentProvider):
                 rel = fpath.relative_to(workspace_dir).as_posix()
                 raw = fpath.read_bytes()
                 sha1 = hashlib.sha1(raw).hexdigest()
+                files_to_upload.append((rel, raw, sha1))
 
-                up = httpx.post(
+        if not files_to_upload:
+            raise ValueError("Workspace has no files to deploy.")
+
+        files_payload: list[dict] = []
+        with httpx.Client(headers=headers, timeout=30.0) as client:
+            def _upload_one(item: tuple[str, bytes, str]) -> dict:
+                rel, raw, sha1 = item
+                up = client.post(
                     f"{_VERCEL_API}/v2/files",
                     headers={
-                        **headers,
                         "Content-Type": "application/octet-stream",
                         "x-vercel-digest": sha1,
                         "Content-Length": str(len(raw)),
                     },
                     content=raw,
-                    timeout=30.0,
                 )
                 if up.status_code not in (200, 201):
                     raise RuntimeError(f"Vercel file upload failed for {rel}: {up.text}")
-                files_payload.append({"file": rel, "sha": sha1, "size": len(raw)})
+                return {"file": rel, "sha": sha1, "size": len(raw)}
 
-        if not files_payload:
-            raise ValueError("Workspace has no files to deploy.")
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                futures = [pool.submit(_upload_one, item) for item in files_to_upload]
+                for fut in as_completed(futures):
+                    files_payload.append(fut.result())
 
         body: dict = {
             "name": project_slug,

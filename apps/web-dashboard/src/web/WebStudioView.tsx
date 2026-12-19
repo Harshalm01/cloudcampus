@@ -83,8 +83,18 @@ export function WebStudioView({
   const [deploying, setDeploying] = useState(false);
   const [deployMsg, setDeployMsg] = useState<string | null>(null);
   const [deployError, setDeployError] = useState<string | null>(null);
+  const [deployStatus, setDeployStatus] = useState<string | null>(null);
+  const [deployLogs, setDeployLogs] = useState<string[]>([]);
+  const [logsOpen, setLogsOpen] = useState(false);
   const [publicUrl, setPublicUrl] = useState<string | null>(project.production_url);
   const autosaveTimerRef = useRef<number | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
+    };
+  }, []);
 
   const activeTab = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
 
@@ -245,41 +255,71 @@ export function WebStudioView({
   }, [activeTab, saveTab, refreshPreview, tree, openFile]);
 
   const handleDeployPublic = useCallback(async () => {
+    if (pollTimerRef.current) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    const stamp = () => new Date().toLocaleTimeString();
     setDeploying(true);
     setDeployError(null);
-    setDeployMsg("Deploying publicly to Vercel...");
+    setDeployStatus("uploading");
+    setLogsOpen(true);
+    setDeployMsg("Uploading files to Vercel...");
+    setDeployLogs([`[${stamp()}] Starting public production deployment for ${project.name}...`]);
     try {
       if (activeTab?.dirty) {
         await saveTab(activeTab);
+        setDeployLogs((prev) => [...prev, `[${stamp()}] Saved active file ${activeTab.path}`]);
       }
+      setDeployLogs((prev) => [...prev, `[${stamp()}] Uploading workspace files to Vercel API...`]);
       const dep = await webApi.deploy(project.id, "production");
-      if (dep.url) {
-        setPublicUrl(dep.url);
-        setDeployMsg("Public deployment live");
-      } else {
-        setDeployMsg(`Deployment started (${dep.status})`);
-      }
-      // Refresh once after a short moment to pick up final URL/status
-      window.setTimeout(async () => {
+      setDeployStatus(dep.status);
+      if (dep.url) setPublicUrl(dep.url);
+      setDeployMsg(`Vercel status: ${dep.status}`);
+      setDeployLogs((prev) => [
+        ...prev,
+        `[${stamp()}] Deployment created (id=${dep.id}, status=${dep.status})`,
+        ...(dep.url ? [`[${stamp()}] Preview/Production URL: ${dep.url}`] : []),
+      ]);
+
+      // Continuously poll Vercel until ready or error
+      pollTimerRef.current = window.setInterval(async () => {
         try {
           const ref = await webApi.refreshDeployment(dep.id);
+          setDeployStatus(ref.status);
           if (ref.url) setPublicUrl(ref.url);
-          setDeployMsg(`Status: ${ref.status}`);
+          setDeployMsg(`Vercel status: ${ref.status}`);
+          if (ref.logs && ref.logs.length > 0) {
+            setDeployLogs(ref.logs);
+          }
+          if (ref.status === "ready" || ref.status === "error") {
+            if (pollTimerRef.current) {
+              window.clearInterval(pollTimerRef.current);
+              pollTimerRef.current = null;
+            }
+            if (ref.status === "ready") {
+              setDeployMsg("Public deployment ready");
+            } else {
+              setDeployError("Vercel build failed. See Deployment Logs below.");
+            }
+          }
         } catch {
-          // ignore poll errors
+          // keep polling on transient errors
         }
-      }, 2500);
+      }, 3000);
     } catch (err) {
-      setDeployMsg(null);
-      setDeployError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Public deploy failed. Connect your Vercel token in Integrations."
-      );
+          : "Public deploy failed. Connect your Vercel token in Integrations.";
+      setDeployMsg(null);
+      setDeployStatus("error");
+      setDeployError(msg);
+      setDeployLogs((prev) => [...prev, `[${stamp()}] ERROR: ${msg}`]);
     } finally {
       setDeploying(false);
     }
-  }, [activeTab, saveTab, project.id]);
+  }, [activeTab, saveTab, project.id, project.name]);
 
   useEffect(() => {
     refreshPreview();
@@ -343,7 +383,7 @@ export function WebStudioView({
         </div>
       </div>
 
-      {(deployMsg || deployError || publicUrl) && (
+        {(deployMsg || deployError || publicUrl || deployLogs.length > 0) && (
         <div
           className={`px-4 py-1.5 border-b text-[11px] font-mono flex flex-wrap items-center justify-between gap-2 shrink-0 ${
             deployError
@@ -351,7 +391,18 @@ export function WebStudioView({
               : "bg-[#0D1412] border-[#34D399]/25 text-[#A7F3D0]"
           }`}
         >
-          <span>{deployError ?? deployMsg ?? "Public URL ready"}</span>
+          <div className="flex items-center gap-3">
+            <span>{deployError ?? deployMsg ?? "Public URL ready"}</span>
+            {deployLogs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLogsOpen((v) => !v)}
+                className="underline text-[#F5F3EE] hover:text-[#38BDF8] cursor-pointer"
+              >
+                {logsOpen ? "Hide Logs" : "Show Logs"}
+              </button>
+            )}
+          </div>
           {publicUrl && (
             <a
               href={publicUrl}
@@ -466,6 +517,26 @@ export function WebStudioView({
           </div>
         )}
       </div>
+
+      {logsOpen && (
+        <div className="h-44 border-t border-white/[0.08] bg-[#0B0B0F] flex flex-col shrink-0">
+          <div className="h-8 px-3 border-b border-white/[0.08] flex items-center justify-between text-[11px] font-mono text-[#B8B2A6]">
+            <span>
+              Deployment Logs {deployStatus ? `· ${deployStatus.toUpperCase()}` : ""}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLogsOpen(false)}
+              className="text-[#71717A] hover:text-[#F5F3EE] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <pre className="flex-1 overflow-y-auto p-3 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed">
+            {deployLogs.length > 0 ? deployLogs.join("\n") : "Waiting for deployment logs..."}
+          </pre>
+        </div>
+      )}
     </div>
   );
 }
