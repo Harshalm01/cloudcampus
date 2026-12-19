@@ -218,12 +218,12 @@ export const webApi = {
       { method: "POST", body: JSON.stringify({ branch }) }
     );
   },
-  deploy: async (projectId: string, target: "production" | "preview" = "production") =>
+  deploy: async (projectId: string, target: "production" | "preview" = "production", customName?: string) =>
     isBrowserWebMode()
-      ? browserWebStore.deploy(projectId, target)
+      ? browserWebStore.deploy(projectId, target, customName)
       : webFetch<{ id: string; status: string; url: string | null }>(
           `/api/v1/web/projects/${encodeURIComponent(projectId)}/deploy`,
-          { method: "POST", body: JSON.stringify({ provider: "vercel", target }) }
+          { method: "POST", body: JSON.stringify({ provider: "vercel", target, ...(customName ? { custom_name: customName } : {}) }) }
         ),
   deployments: async (projectId: string) =>
     isBrowserWebMode()

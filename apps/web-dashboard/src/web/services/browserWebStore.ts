@@ -451,7 +451,7 @@ export const browserWebStore = {
     return proj;
   },
 
-  deploy: async (projectId: string, target: "production" | "preview" = "production") => {
+  deploy: async (projectId: string, target: "production" | "preview" = "production", customName?: string) => {
     const token = browserWebStore.integrations().vercel.token;
     if (!token) {
       throw new Error("Connect your Vercel Personal Access Token in Integrations first.");
@@ -468,7 +468,8 @@ export const browserWebStore = {
       throw new Error("Project has no files to deploy. Import or create files first.");
     }
 
-    const slug = proj.name
+    const rawName = (customName && customName.trim()) ? customName.trim() : proj.name;
+    const slug = rawName
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "")
@@ -495,6 +496,7 @@ export const browserWebStore = {
       id?: string;
       readyState?: string;
       url?: string;
+      alias?: string[];
       error?: { message?: string };
     };
     if (!res.ok || !data.id) {
@@ -503,7 +505,8 @@ export const browserWebStore = {
 
     const statusRaw = (data.readyState ?? "queued").toLowerCase();
     const status = statusRaw === "ready" ? "ready" : statusRaw === "error" || statusRaw === "canceled" ? "error" : "building";
-    const url = data.url ? (data.url.startsWith("http") ? data.url : `https://${data.url}`) : null;
+    const preferredHost = (target === "production" && data.alias && data.alias.length > 0) ? data.alias[0] : data.url;
+    const url = preferredHost ? (preferredHost.startsWith("http") ? preferredHost : `https://${preferredHost}`) : null;
 
     const dep: BrowserDeployment = {
       id: data.id,
@@ -544,7 +547,7 @@ export const browserWebStore = {
       fetch(`https://api.vercel.com/v3/deployments/${encodeURIComponent(deploymentId)}/events`, { headers }),
     ]);
 
-    const info = (await infoRes.json().catch(() => ({}))) as { readyState?: string; url?: string };
+    const info = (await infoRes.json().catch(() => ({}))) as { readyState?: string; url?: string; alias?: string[] };
     const events = eventsRes.ok ? ((await eventsRes.json().catch(() => [])) as { text?: string; payload?: { text?: string } }[]) : [];
     const logs = Array.isArray(events)
       ? events.map((ev) => ev.text ?? ev.payload?.text ?? "").filter(Boolean)
@@ -552,10 +555,13 @@ export const browserWebStore = {
 
     const statusRaw = (info.readyState ?? "building").toLowerCase();
     const status = statusRaw === "ready" ? "ready" : statusRaw === "error" || statusRaw === "canceled" ? "error" : "building";
-    const url = info.url ? (info.url.startsWith("http") ? info.url : `https://${info.url}`) : null;
-
     const deps = readJson<BrowserDeployment[]>(DEPLOYMENTS_KEY, []);
     const found = deps.find((d) => d.id === deploymentId);
+    const preferredHost =
+      found?.target === "production" && info.alias && info.alias.length > 0
+        ? info.alias[0]
+        : info.url;
+    const url = preferredHost ? (preferredHost.startsWith("http") ? preferredHost : `https://${preferredHost}`) : null;
     if (found) {
       found.status = status;
       if (url) found.url = url;

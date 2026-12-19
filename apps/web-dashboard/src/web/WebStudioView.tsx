@@ -93,6 +93,10 @@ export function WebStudioView({
   const [ghModal, setGhModal] = useState<"push" | "change_repo" | "new_branch" | null>(null);
   const [ghInput, setGhInput] = useState("");
   const [ghBusy, setGhBusy] = useState(false);
+  const [deployPromptOpen, setDeployPromptOpen] = useState(false);
+  const [customSiteName, setCustomSiteName] = useState(
+    project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
+  );
   const autosaveTimerRef = useRef<number | null>(null);
   const pollTimerRef = useRef<number | null>(null);
 
@@ -294,25 +298,27 @@ export function WebStudioView({
     await refreshPreview(true);
   }, [activeTab, saveTab, refreshPreview, tree, openFile]);
 
-  const handleDeployPublic = useCallback(async () => {
+  const handleDeployPublic = useCallback(async (siteNameOverride?: string) => {
     if (pollTimerRef.current) {
       window.clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
+    setDeployPromptOpen(false);
+    const chosenName = (siteNameOverride ?? customSiteName).trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
     const stamp = () => new Date().toLocaleTimeString();
     setDeploying(true);
     setDeployError(null);
     setDeployStatus("uploading");
     setLogsOpen(true);
     setDeployMsg("Uploading files to Vercel...");
-    setDeployLogs([`[${stamp()}] Starting public production deployment for ${project.name}...`]);
+    setDeployLogs([`[${stamp()}] Starting public production deployment for ${chosenName || project.name}...`]);
     try {
       if (activeTab?.dirty) {
         await saveTab(activeTab);
         setDeployLogs((prev) => [...prev, `[${stamp()}] Saved active file ${activeTab.path}`]);
       }
       setDeployLogs((prev) => [...prev, `[${stamp()}] Uploading workspace files to Vercel API...`]);
-      const dep = await webApi.deploy(project.id, "production");
+      const dep = await webApi.deploy(project.id, "production", chosenName || undefined);
       setDeployStatus(dep.status);
       if (dep.url) setPublicUrl(dep.url);
       setDeployMsg(`Vercel status: ${dep.status}`);
@@ -359,7 +365,7 @@ export function WebStudioView({
     } finally {
       setDeploying(false);
     }
-  }, [activeTab, saveTab, project.id, project.name]);
+  }, [activeTab, saveTab, project.id, project.name, customSiteName]);
 
   useEffect(() => {
     refreshPreview();
@@ -470,7 +476,12 @@ export function WebStudioView({
             <Play className="w-3 h-3" /> Run
           </button>
           <button
-            onClick={handleDeployPublic}
+            onClick={() => {
+              setCustomSiteName(
+                project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
+              );
+              setDeployPromptOpen((v) => !v);
+            }}
             disabled={deploying}
             className="h-7 px-2.5 rounded bg-[#F5F3EE] text-[#070709] hover:bg-white font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
           >
@@ -489,6 +500,52 @@ export function WebStudioView({
           </button>
         </div>
       </div>
+
+      {deployPromptOpen && (
+        <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2.5 shrink-0 animate-view-enter">
+          <span className="text-xs font-mono text-[#B9F4D5]">
+            Website name (optional):
+          </span>
+          <div className="flex items-center rounded-lg bg-[#090B0C] border border-[#303735] focus-within:border-[#B9F4D5] overflow-hidden">
+            <input
+              value={customSiteName}
+              onChange={(e) =>
+                setCustomSiteName(
+                  e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")
+                )
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleDeployPublic(customSiteName);
+                if (e.key === "Escape") setDeployPromptOpen(false);
+              }}
+              autoFocus
+              placeholder="e.g. harshalmehta"
+              className="w-48 h-8 px-3 bg-transparent text-xs font-mono text-[#F4F5F2] focus:outline-none"
+            />
+            <span className="h-8 px-2.5 bg-[#191D20] border-l border-[#303735] flex items-center text-[11px] font-mono text-[#80DDB7]">
+              .vercel.app
+            </span>
+          </div>
+          <span className="text-[11px] font-mono text-[#727B77] hidden md:inline">
+            https://{customSiteName || project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}.vercel.app
+          </span>
+          <button
+            type="button"
+            disabled={deploying}
+            onClick={() => handleDeployPublic(customSiteName)}
+            className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Rocket className="w-3.5 h-3.5" /> Deploy Now
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeployPromptOpen(false)}
+            className="h-8 px-2.5 rounded-lg border border-[#303735] text-xs text-[#A4AAA7] hover:text-white cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       {ghModal && (
         <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2 shrink-0">
