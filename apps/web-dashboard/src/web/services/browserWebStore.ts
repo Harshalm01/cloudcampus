@@ -252,5 +252,150 @@ export const browserWebStore = {
     writeJson(DBS_KEY, map);
     return { deleted: dbLinkId };
   },
+
+  githubRepos: async (q = "") => {
+    const token = browserWebStore.integrations().github.token;
+    const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const trimmed = q.trim();
+    const urlMatch = trimmed.match(/github\.com\/([^/\s]+)\/([^/\s#?]+)/i);
+    const slugMatch = !urlMatch && trimmed.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
+    const directOwnerRepo = urlMatch
+      ? `${urlMatch[1]}/${urlMatch[2].replace(/\.git$/i, "")}`
+      : slugMatch
+        ? `${slugMatch[1]}/${slugMatch[2].replace(/\.git$/i, "")}`
+        : null;
+
+    if (directOwnerRepo) {
+      const res = await fetch(`https://api.github.com/repos/${directOwnerRepo}`, { headers });
+      if (!res.ok) {
+        throw new Error(`GitHub repository '${directOwnerRepo}' not found (${res.status}).`);
+      }
+      const r = await res.json();
+      return {
+        items: [
+          {
+            full_name: r.full_name as string,
+            name: r.name as string,
+            private: Boolean(r.private),
+            default_branch: (r.default_branch as string) || "main",
+            clone_url: (r.clone_url as string) || `https://github.com/${r.full_name}.git`,
+          },
+        ],
+      };
+    }
+
+    if (!token) {
+      throw new Error("Connect a GitHub token in Integrations, or paste a public repo URL (e.g. https://github.com/owner/repo).");
+    }
+
+    const res = await fetch("https://api.github.com/user/repos?per_page=50&sort=updated", { headers });
+    if (!res.ok) {
+      throw new Error(`GitHub API request failed (${res.status}). Check your token in Integrations.`);
+    }
+    const list = (await res.json()) as {
+      full_name: string;
+      name: string;
+      private: boolean;
+      default_branch: string;
+      clone_url: string;
+    }[];
+    const needle = trimmed.toLowerCase();
+    const items = list
+      .filter((r) => !needle || r.full_name.toLowerCase().includes(needle))
+      .map((r) => ({
+        full_name: r.full_name,
+        name: r.name,
+        private: Boolean(r.private),
+        default_branch: r.default_branch || "main",
+        clone_url: r.clone_url,
+      }));
+    return { items };
+  },
+
+  githubBranches: async (repo: string) => {
+    const token = browserWebStore.integrations().github.token;
+    const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`https://api.github.com/repos/${repo}/branches?per_page=50`, { headers });
+    if (!res.ok) {
+      throw new Error(`Failed to list branches for ${repo} (${res.status}).`);
+    }
+    const data = (await res.json()) as { name: string }[];
+    return { items: data.map((b) => b.name) };
+  },
+
+  githubImport: async (payload: { name: string; full_name: string; clone_url: string; branch: string }): Promise<WebProjectItem> => {
+    const token = browserWebStore.integrations().github.token;
+    const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const treeRes = await fetch(
+      `https://api.github.com/repos/${payload.full_name}/git/trees/${encodeURIComponent(payload.branch)}?recursive=1`,
+      { headers }
+    );
+    if (!treeRes.ok) {
+      throw new Error(`Failed to fetch repository tree for ${payload.full_name} (${treeRes.status}).`);
+    }
+    const treeData = (await treeRes.json()) as {
+      tree?: { path: string; type: string; size?: number }[];
+    };
+
+    const skipDirs = ["node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "__pycache__/"];
+    const binaryExt = /\.(png|jpe?g|gif|webp|ico|exe|zip|tar|gz|pdf|woff2?|ttf|eot|mp4|mp3|pyc)$/i;
+    const candidates = (treeData.tree ?? [])
+      .filter(
+        (item) =>
+          item.type === "blob" &&
+          (item.size ?? 0) < 200_000 &&
+          !skipDirs.some((d) => item.path.startsWith(d) || item.path.includes(`/${d}`)) &&
+          !binaryExt.test(item.path)
+      )
+      .slice(0, 40);
+
+    const files: Record<string, string> = {};
+    await Promise.all(
+      candidates.map(async (item) => {
+        try {
+          const rawRes = await fetch(
+            `https://raw.githubusercontent.com/${payload.full_name}/${encodeURIComponent(payload.branch)}/${item.path}`,
+            token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
+          );
+          if (rawRes.ok) {
+            files[item.path] = await rawRes.text();
+          }
+        } catch {
+          // skip unreadable individual files
+        }
+      })
+    );
+
+    const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+    const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
+    const id = `web_${Date.now()}`;
+    const now = new Date().toISOString();
+    const hasPkg = "package.json" in files;
+    const proj: WebProjectItem = {
+      id,
+      name: payload.name,
+      slug: payload.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      description: `Imported from ${payload.full_name}`,
+      framework: hasPkg ? "vite" : "static",
+      language: hasPkg ? "typescript" : "html",
+      source_type: "github",
+      repo_full_name: payload.full_name,
+      branch: payload.branch,
+      production_url: null,
+      preview_url: null,
+      created_at: now,
+      updated_at: now,
+    };
+    projects.unshift(proj);
+    allFiles[id] = files;
+    writeJson(PROJECTS_KEY, projects);
+    writeJson(FILES_KEY, allFiles);
+    return proj;
+  },
 };
 

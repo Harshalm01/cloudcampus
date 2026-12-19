@@ -38,6 +38,10 @@ async function webFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     throw new Error(msg);
   }
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    throw new Error("Backend API is not available on this host.");
+  }
   return (await res.json()) as T;
 }
 
@@ -144,27 +148,41 @@ export const webApi = {
           `/api/v1/web/integrations/${provider}`,
           { method: "DELETE" }
         ),
-  githubRepos: (q = "") =>
-    webFetch<{
-      items: { full_name: string; name: string; private: boolean; default_branch: string; clone_url: string }[];
-    }>(`/api/v1/web/github/repos?q=${encodeURIComponent(q)}`),
-  githubBranches: (repo: string) =>
-    webFetch<{ items: string[] }>(`/api/v1/web/github/branches?repo=${encodeURIComponent(repo)}`),
-  githubImport: (payload: { name: string; full_name: string; clone_url: string; branch: string }) =>
-    webFetch<WebProjectItem>("/api/v1/web/github/import", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  githubPush: (projectId: string, message: string) =>
-    webFetch<{ output: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/git/push`, {
+  githubRepos: async (q = "") =>
+    isBrowserWebMode()
+      ? browserWebStore.githubRepos(q)
+      : webFetch<{
+          items: { full_name: string; name: string; private: boolean; default_branch: string; clone_url: string }[];
+        }>(`/api/v1/web/github/repos?q=${encodeURIComponent(q)}`),
+  githubBranches: async (repo: string) =>
+    isBrowserWebMode()
+      ? browserWebStore.githubBranches(repo)
+      : webFetch<{ items: string[] }>(`/api/v1/web/github/branches?repo=${encodeURIComponent(repo)}`),
+  githubImport: async (payload: { name: string; full_name: string; clone_url: string; branch: string }) =>
+    isBrowserWebMode()
+      ? browserWebStore.githubImport(payload)
+      : webFetch<WebProjectItem>("/api/v1/web/github/import", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }),
+  githubPush: async (projectId: string, message: string) => {
+    if (isBrowserWebMode()) {
+      throw new Error("Git push requires the local Core Agent backend. Download your project or push from CAMPUS CLOUD Desktop.");
+    }
+    return webFetch<{ output: string }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/git/push`, {
       method: "POST",
       body: JSON.stringify({ message }),
-    }),
-  deploy: (projectId: string, target: "production" | "preview" = "production") =>
-    webFetch<{ id: string; status: string; url: string | null }>(
+    });
+  },
+  deploy: async (projectId: string, target: "production" | "preview" = "production") => {
+    if (isBrowserWebMode()) {
+      throw new Error("Direct Vercel deployments require the backend API. Connect a backend or push your project to GitHub to deploy on Vercel.");
+    }
+    return webFetch<{ id: string; status: string; url: string | null }>(
       `/api/v1/web/projects/${encodeURIComponent(projectId)}/deploy`,
       { method: "POST", body: JSON.stringify({ provider: "vercel", target }) }
-    ),
+    );
+  },
   deployments: async (projectId: string) =>
     isBrowserWebMode()
       ? { items: [] }

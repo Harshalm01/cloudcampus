@@ -33,13 +33,12 @@ export type WebSection =
 
 export function WebModeShell({
   username,
-  onSwitchToLocal,
   onLogout,
   externalSection,
   onSectionChange,
 }: {
   username: string;
-  onSwitchToLocal: () => void;
+  onSwitchToLocal?: () => void;
   onLogout: () => void;
   externalSection?: WebSection;
   onSectionChange?: (next: WebSection) => void;
@@ -193,12 +192,6 @@ export function WebModeShell({
         </div>
 
         <div className="p-2.5 border-t border-white/[0.08] space-y-1.5">
-          <button
-            onClick={onSwitchToLocal}
-            className="w-full h-8 px-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs text-[#D4AF37] font-medium cursor-pointer"
-          >
-            Switch to Local Mode
-          </button>
           <button
             onClick={() => {
               setStoredToken(null);
@@ -430,14 +423,19 @@ export function WebModeShell({
                         <input
                           value={ghQuery}
                           onChange={(e) => setGhQuery(e.target.value)}
-                          placeholder="Search your GitHub repos..."
+                          placeholder="owner/repo, GitHub URL, or filter..."
                           className="w-64 h-9 px-3 rounded-xl bg-[#0D0D10] border border-white/10 text-xs"
                         />
                         <MagneticButton
                           variant="secondary"
                           onClick={async () => {
-                            const r = await webApi.githubRepos(ghQuery);
-                            setGhRepos(r.items);
+                            setError(null);
+                            try {
+                              const r = await webApi.githubRepos(ghQuery);
+                              setGhRepos(r.items);
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : "Failed to load GitHub repositories.");
+                            }
                           }}
                           className="h-9 px-3 rounded-xl text-xs"
                         >
@@ -456,8 +454,13 @@ export function WebModeShell({
                             variant="mint"
                             onClick={async () => {
                               if (!ghPushMsg.trim()) return;
-                              await webApi.githubPush(activeProject.id, ghPushMsg);
-                              setGhPushMsg("");
+                              setError(null);
+                              try {
+                                await webApi.githubPush(activeProject.id, ghPushMsg);
+                                setGhPushMsg("");
+                              } catch (err) {
+                                setError(err instanceof Error ? err.message : "Failed to push to GitHub.");
+                              }
                             }}
                             className="h-9 px-3 rounded-xl text-xs"
                           >
@@ -479,15 +482,20 @@ export function WebModeShell({
                           <MagneticButton
                             variant="primary"
                             onClick={async () => {
-                              const created = await webApi.githubImport({
-                                name: r.name,
-                                full_name: r.full_name,
-                                clone_url: r.clone_url,
-                                branch: r.default_branch,
-                              });
-                              await loadAll();
-                              setActiveProject(created);
-                              setSection("studio");
+                              setError(null);
+                              try {
+                                const created = await webApi.githubImport({
+                                  name: r.name,
+                                  full_name: r.full_name,
+                                  clone_url: r.clone_url,
+                                  branch: r.default_branch,
+                                });
+                                await loadAll();
+                                setActiveProject(created);
+                                setSection("studio");
+                              } catch (err) {
+                                setError(err instanceof Error ? err.message : "Failed to import repository.");
+                              }
                             }}
                             className="h-8 px-3 rounded-lg text-xs shrink-0"
                           >
