@@ -503,9 +503,15 @@ export const browserWebStore = {
       throw new Error(data?.error?.message || `Vercel deployment failed (${res.status}).`);
     }
 
+    const pickBestHost = (aliases: string[] | undefined, fallback?: string): string | undefined => {
+      if (target === "production" && aliases && aliases.length > 0) {
+        return [...aliases].sort((a, b) => a.length - b.length)[0];
+      }
+      return fallback;
+    };
     const statusRaw = (data.readyState ?? "queued").toLowerCase();
     const status = statusRaw === "ready" ? "ready" : statusRaw === "error" || statusRaw === "canceled" ? "error" : "building";
-    const preferredHost = (target === "production" && data.alias && data.alias.length > 0) ? data.alias[0] : data.url;
+    const preferredHost = pickBestHost(data.alias, data.url);
     const url = preferredHost ? (preferredHost.startsWith("http") ? preferredHost : `https://${preferredHost}`) : null;
 
     const dep: BrowserDeployment = {
@@ -559,7 +565,7 @@ export const browserWebStore = {
     const found = deps.find((d) => d.id === deploymentId);
     const preferredHost =
       found?.target === "production" && info.alias && info.alias.length > 0
-        ? info.alias[0]
+        ? [...info.alias].sort((a, b) => a.length - b.length)[0]
         : info.url;
     const url = preferredHost ? (preferredHost.startsWith("http") ? preferredHost : `https://${preferredHost}`) : null;
     if (found) {
