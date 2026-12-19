@@ -397,7 +397,7 @@ class handler(BaseHTTPRequestHandler):
             ).encode("utf-8")
             gem_url = (
                 "https://generativelanguage.googleapis.com/v1beta/models/"
-                f"gemini-2.0-flash:generateContent?key={urllib.parse.quote(api_key)}"
+                f"gemini-3.8-flash:generateContent?key={urllib.parse.quote(api_key)}"
             )
             req = urllib.request.Request(
                 gem_url,

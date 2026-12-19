@@ -1352,7 +1352,7 @@ export function WebModeShell({
                           setGhRevealed(null);
                           setGhTokenInput(e.target.value);
                         }}
-                        placeholder="GitHub Fine-Grained / Classic Token"
+                        placeholder="GitHub Fine-Grained Token"
                         className="w-full h-9 pl-3 pr-9 rounded-lg bg-[#090B0C] border border-[#303735] font-mono text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
                       />
                       <button
@@ -1407,8 +1407,8 @@ export function WebModeShell({
                         </button>
                       )}
                     </div>
-                    <div className="pt-3 border-t border-[#303735]/80 space-y-2 text-[11px] text-[#A4AAA7]">
-                      <div className="flex items-center justify-between">
+                    <div className="pt-3 border-t border-[#303735]/80 space-y-2.5 text-[11px] text-[#A4AAA7]">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-mono uppercase tracking-wider text-[10px] text-[#80DDB7]">
                           How to get your GitHub Token
                         </span>
@@ -1416,32 +1416,45 @@ export function WebModeShell({
                           href="https://github.com/settings/tokens?type=beta"
                           target="_blank"
                           rel="noreferrer"
-                          className="font-mono text-[10px] text-[#B9F4D5] hover:underline inline-flex items-center gap-1"
+                          className="font-mono text-[10px] text-[#B9F4D5] hover:underline inline-flex items-center gap-1 shrink-0"
                         >
-                          Open GitHub Tokens <ExternalLink className="w-3 h-3" />
+                          Open Fine-Grained Tokens <ExternalLink className="w-3 h-3" />
                         </a>
                       </div>
+
+                      <div className="p-3 rounded-xl bg-[#162922] border border-[#80DDB7]/40 space-y-1.5">
+                        <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#B9F4D5]">
+                          Compulsory Permissions (Required for Push &amp; Branches)
+                        </div>
+                        <ul className="space-y-1 text-[11px] text-[#F4F5F2]">
+                          <li>
+                            • Token type: <span className="font-mono font-semibold text-[#B9F4D5]">Fine-grained token</span>{" "}
+                            <span className="text-[#A4AAA7]">(compulsory)</span>
+                          </li>
+                          <li>
+                            • Repository access: <span className="font-mono text-[#B9F4D5]">All repositories</span>{" "}
+                            <span className="text-[#A4AAA7]">or select your repos</span>
+                          </li>
+                          <li>
+                            • Contents: <span className="font-mono font-semibold text-[#B9F4D5]">Read and write</span>
+                          </li>
+                          <li>
+                            • Metadata: <span className="font-mono font-semibold text-[#B9F4D5]">Read-only</span>
+                          </li>
+                        </ul>
+                        <div className="text-[10px] text-[#A4AAA7] pt-0.5">
+                          Without <span className="font-mono text-[#F4F5F2]">Contents: Read and write</span>, GitHub will return{" "}
+                          <span className="font-mono text-[#FCA5A5]">Resource not accessible by personal access token</span> when creating branches or pushing.
+                        </div>
+                      </div>
+
                       <ol className="list-decimal list-inside space-y-1 leading-relaxed text-[#A4AAA7]">
                         <li>
-                          Click <span className="text-[#F4F5F2]">Open GitHub Tokens</span> above and choose{" "}
-                          <span className="text-[#F4F5F2]">Generate new token</span> (or{" "}
-                          <a
-                            href="https://github.com/settings/tokens/new"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[#80DDB7] hover:underline"
-                          >
-                            Classic token
-                          </a>
-                          ).
+                          Click <span className="text-[#F4F5F2]">Open Fine-Grained Tokens</span> above →{" "}
+                          <span className="text-[#F4F5F2]">Generate new token</span>.
                         </li>
-                        <li>Select the repositories you want CAMPUS CLOUD to access.</li>
-                        <li>
-                          Enable <span className="font-mono text-[#F4F5F2]">Contents (Read &amp; Write)</span> and{" "}
-                          <span className="font-mono text-[#F4F5F2]">Metadata (Read-only)</span> (or{" "}
-                          <span className="font-mono text-[#F4F5F2]">repo</span> scope for Classic).
-                        </li>
-                        <li>Copy the generated token, paste it above, and click <span className="text-[#F4F5F2]">Connect</span>.</li>
+                        <li>Set the compulsory permissions highlighted above and click <span className="text-[#F4F5F2]">Generate token</span>.</li>
+                        <li>Copy the token, paste it above, and click <span className="text-[#F4F5F2]">Connect / Update Token</span>.</li>
                       </ol>
                     </div>
                   </div>
