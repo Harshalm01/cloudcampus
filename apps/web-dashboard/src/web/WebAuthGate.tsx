@@ -1,11 +1,33 @@
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowRight, CheckCircle2, Loader2, Mail, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Code2,
+  GitBranch,
+  Loader2,
+  Lock,
+  Mail,
+  RefreshCw,
+  Rocket,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { CampusCloudLogoMark } from "../public/PublicLayout";
 import { setStoredToken } from "../lib/api";
 import { webApi } from "./services/webApi";
 
 interface WebAuthGateProps {
   onAuthenticated: (username: string) => void;
+  onBackHome?: () => void;
 }
 
 declare global {
@@ -24,7 +46,7 @@ declare global {
   }
 }
 
-export function WebAuthGate({ onAuthenticated }: WebAuthGateProps) {
+export function WebAuthGate({ onAuthenticated, onBackHome }: WebAuthGateProps) {
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
   const [googleHint, setGoogleHint] = useState<string | null>(null);
@@ -82,7 +104,7 @@ export function WebAuthGate({ onAuthenticated }: WebAuthGateProps) {
             const auth = await webApi.googleSignIn(resp.credential);
             setStoredToken(auth.token);
             setStep("verified");
-            window.setTimeout(() => onAuthenticated(auth.username), 420);
+            window.setTimeout(() => onAuthenticated(auth.username), 480);
           } catch (err) {
             setError(err instanceof Error ? err.message : "Google Sign-In failed.");
           } finally {
@@ -94,8 +116,8 @@ export function WebAuthGate({ onAuthenticated }: WebAuthGateProps) {
       window.google.accounts.id.renderButton(googleBtnRef.current, {
         theme: "filled_black",
         size: "large",
-        shape: "rectangular",
-        width: 340,
+        shape: "pill",
+        width: 380,
         text: "continue_with",
       });
       setGoogleReady(true);
@@ -123,10 +145,10 @@ export function WebAuthGate({ onAuthenticated }: WebAuthGateProps) {
         const res = await webApi.verifyOtp(email.trim(), codeToVerify);
         setStoredToken(res.token);
         setStep("verified");
-        window.setTimeout(() => onAuthenticated(res.username), 450);
+        window.setTimeout(() => onAuthenticated(res.username), 500);
       } catch (err) {
         setShakeOtp(true);
-        window.setTimeout(() => setShakeOtp(false), 360);
+        window.setTimeout(() => setShakeOtp(false), 380);
         setError(err instanceof Error ? err.message : "Invalid or expired OTP.");
       } finally {
         setBusy(false);
@@ -147,7 +169,7 @@ export function WebAuthGate({ onAuthenticated }: WebAuthGateProps) {
       setDigits(["", "", "", "", "", ""]);
       setStep("otp");
       setResendIn(45);
-      window.setTimeout(() => otpRefs.current[0]?.focus(), 80);
+      window.setTimeout(() => otpRefs.current[0]?.focus(), 100);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send OTP.");
     } finally {
@@ -225,216 +247,327 @@ export function WebAuthGate({ onAuthenticated }: WebAuthGateProps) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-[#090B0C] text-[#F4F5F2] flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-[#303735] bg-[#111416] p-7 space-y-6 animate-view-enter">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <CampusCloudLogoMark className="w-10 h-7 cc-orbit-float" />
+    <div className="min-h-screen w-full bg-[#090B0C] text-[#F4F5F2] grid grid-cols-1 lg:grid-cols-12 relative overflow-hidden">
+      {/* Animated Architectural Grid Background */}
+      <div className="absolute inset-0 cc-auth-grid opacity-60 pointer-events-none" />
+
+      {/* Left Column — Full-Screen Brand Showcase */}
+      <div className="lg:col-span-7 relative flex flex-col justify-between p-8 sm:p-12 xl:p-16 border-b lg:border-b-0 lg:border-r border-[#303735]/80">
+        {/* Top Bar */}
+        <div className="flex items-center justify-between cc-auth-enter">
+          <div className="flex items-center gap-3.5">
+            <CampusCloudLogoMark className="w-12 h-9 cc-orbit-float" />
             <div>
-              <div className="font-display text-sm font-bold tracking-[0.06em] text-[#F4F5F2]">
+              <div className="font-display text-lg font-bold tracking-[0.08em] text-[#F4F5F2]">
                 CAMPUS CLOUD
               </div>
-              <div className="font-mono text-[10px] text-[#80DDB7] uppercase tracking-widest">
-                ONLINE ECOSYSTEM
+              <div className="font-mono text-[11px] text-[#80DDB7] uppercase tracking-[0.2em]">
+                Online Ecosystem
               </div>
             </div>
           </div>
-          <span className="font-mono text-[10px] px-2.5 py-1 rounded-full bg-[#162922] border border-[#80DDB7]/30 text-[#B9F4D5] inline-flex items-center gap-1">
-            <Sparkles className="w-3 h-3" /> Cloud Auth
-          </span>
+
+          {onBackHome && (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="h-10 px-4 rounded-full border border-[#303735] bg-[#111416] text-sm font-medium text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#B9F4D5] transition-all inline-flex items-center gap-2 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to Home
+            </button>
+          )}
         </div>
 
-        {step === "verified" ? (
-          <div className="py-10 text-center space-y-3 animate-view-enter">
-            <div className="w-14 h-14 rounded-2xl bg-[#162922] border border-[#80DDB7]/50 flex items-center justify-center mx-auto cc-otp-filled">
-              <CheckCircle2 className="w-7 h-7 text-[#B9F4D5]" />
-            </div>
-            <div className="font-display text-lg font-bold text-[#F4F5F2]">
-              Identity Verified
-            </div>
-            <p className="text-xs text-[#A4AAA7]">
-              Restoring your Cloud Studio workspaces &amp; integrations...
+        {/* Center Hero Headline + Animated Orbital Core */}
+        <div className="my-12 lg:my-0 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-10">
+          <div className="max-w-xl space-y-6">
+            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#162922] border border-[#80DDB7]/35 font-mono text-xs uppercase tracking-widest text-[#B9F4D5] cc-auth-enter cc-auth-delay-1">
+              <Sparkles className="w-3.5 h-3.5" />
+              Persistent Cloud Workspaces
+            </span>
+
+            <h1 className="font-display text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight leading-[1.05] text-[#F4F5F2] cc-auth-enter cc-auth-delay-2">
+              Code. Build.{" "}
+              <span className="text-[#B9F4D5]">Deploy.</span>
+              <br />
+              From Anywhere.
+            </h1>
+
+            <p className="text-base sm:text-lg text-[#A4AAA7] leading-relaxed max-w-lg cc-auth-enter cc-auth-delay-3">
+              Sign in to unlock your personal Web Studio, saved GitHub &amp; Vercel
+              integrations, and one-click public deployments. Every file and token
+              stays tied to your account.
             </p>
           </div>
-        ) : (
-          <>
-            <div className="space-y-1.5 pb-4 border-b border-[#303735]/80">
-              <h1 className="font-display text-xl font-bold text-[#F4F5F2]">
-                Sign in to Cloud Studio
-              </h1>
-              <p className="text-xs text-[#A4AAA7] leading-relaxed">
-                Your workspaces, code files, GitHub &amp; Vercel tokens, and deployments are saved to your account across sessions.
-              </p>
+
+          {/* Animated Orbital Visual */}
+          <div className="hidden sm:flex relative w-64 h-64 xl:w-72 xl:h-72 shrink-0 items-center justify-center cc-auth-enter cc-auth-delay-3">
+            {/* Pulsing Radar Ring */}
+            <div className="absolute inset-4 rounded-full border border-[#80DDB7]/30 cc-auth-pulse-ring" />
+            {/* Outer Spinning Dashed Ring */}
+            <div className="absolute inset-0 rounded-full border border-dashed border-[#303735] cc-auth-spin" />
+            {/* Inner Counter-Spinning Ring */}
+            <div className="absolute inset-8 rounded-full border border-[#80DDB7]/35 border-t-[#B9F4D5] cc-auth-spin-rev" />
+
+            {/* Core Logo Badge */}
+            <div className="relative z-10 w-24 h-24 rounded-3xl bg-[#111416] border border-[#80DDB7]/50 flex items-center justify-center shadow-2xl cc-orbit-float">
+              <CampusCloudLogoMark className="w-16 h-12" />
             </div>
 
-            {/* One-Click Google Sign-In */}
-            <div className="space-y-2.5">
-              {googleClientId ? (
-                <div className="flex flex-col items-center">
-                  <div ref={googleBtnRef} className="min-h-[40px] flex items-center justify-center" />
-                  {!googleReady && (
-                    <div className="text-[11px] font-mono text-[#727B77] mt-1">
-                      Loading Google Sign-In...
+            {/* Orbiting Feature Pills */}
+            <div className="absolute -top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#111416] border border-[#303735] font-mono text-[11px] text-[#B9F4D5] inline-flex items-center gap-1.5 shadow-lg">
+              <Code2 className="w-3.5 h-3.5" /> Studio
+            </div>
+            <div className="absolute bottom-3 -left-3 px-3 py-1 rounded-full bg-[#111416] border border-[#303735] font-mono text-[11px] text-[#F4F5F2] inline-flex items-center gap-1.5 shadow-lg">
+              <GitBranch className="w-3.5 h-3.5 text-[#80DDB7]" /> GitHub
+            </div>
+            <div className="absolute bottom-3 -right-3 px-3 py-1 rounded-full bg-[#111416] border border-[#303735] font-mono text-[11px] text-[#F4F5F2] inline-flex items-center gap-1.5 shadow-lg">
+              <Rocket className="w-3.5 h-3.5 text-[#80DDB7]" /> Deploy
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Capability Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 cc-auth-enter cc-auth-delay-4">
+          {[
+            { icon: Code2, title: "Cloud Web Studio", desc: "Monaco IDE with live preview & autosave" },
+            { icon: GitBranch, title: "GitHub Integration", desc: "Import repos, branch, commit & push" },
+            { icon: Lock, title: "Encrypted Tokens", desc: "Saved safely across every session" },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="p-4 rounded-2xl border border-[#303735] bg-[#111416] hover:border-[#80DDB7]/50 transition-colors"
+              >
+                <Icon className="w-5 h-5 text-[#B9F4D5] mb-2.5" />
+                <div className="text-sm font-semibold text-[#F4F5F2]">{item.title}</div>
+                <div className="text-xs text-[#727B77] mt-1">{item.desc}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Right Column — Full-Height Interactive Auth Panel */}
+      <div className="lg:col-span-5 relative bg-[#0D1012] flex items-center justify-center p-8 sm:p-12 xl:p-16">
+        <div className="w-full max-w-md space-y-8 cc-auth-enter cc-auth-delay-2">
+          {step === "verified" ? (
+            <div className="py-16 text-center space-y-5 animate-view-enter">
+              <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
+                <div className="absolute inset-0 rounded-3xl border border-[#80DDB7]/50 cc-auth-pulse-ring" />
+                <div className="w-20 h-20 rounded-3xl bg-[#162922] border-2 border-[#B9F4D5] flex items-center justify-center cc-otp-filled">
+                  <CheckCircle2 className="w-10 h-10 text-[#B9F4D5]" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <h2 className="font-display text-3xl font-bold text-[#F4F5F2]">
+                  Identity Verified
+                </h2>
+                <p className="text-base text-[#A4AAA7]">
+                  Opening your Cloud Studio workspace...
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#80DDB7]">
+                  <span className="w-2 h-2 rounded-full bg-[#B9F4D5] animate-pulse" />
+                  Cloud Auth
+                </div>
+                <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#F4F5F2]">
+                  {step === "email" ? "Sign in" : "Check your email"}
+                </h2>
+                <p className="text-sm sm:text-base text-[#A4AAA7] leading-relaxed">
+                  {step === "email"
+                    ? "Continue with Google or a 6-digit Email OTP to access your saved projects and integrations."
+                    : "Enter the 6-digit verification code we dispatched to unlock your account."}
+                </p>
+              </div>
+
+              {/* One-Click Google Sign-In */}
+              {step === "email" && (
+                <div className="space-y-3">
+                  {googleClientId ? (
+                    <div className="flex flex-col items-center">
+                      <div ref={googleBtnRef} className="min-h-[44px] flex items-center justify-center w-full" />
+                      {!googleReady && (
+                        <div className="text-xs font-mono text-[#727B77] mt-2">
+                          Loading Google Sign-In...
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGoogleHint(
+                          "Google One-Click requires CAMPUSCLOUD_GOOGLE_CLIENT_ID to be configured on the server. Use Email OTP below."
+                        )
+                      }
+                      className="w-full h-14 px-6 rounded-full border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] hover:bg-[#22272A] active:scale-[0.99] transition-all flex items-center justify-center gap-3 text-base font-semibold text-[#F4F5F2] cursor-pointer"
+                    >
+                      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="#EA4335"
+                          d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"
+                        />
+                      </svg>
+                      Continue with Google
+                    </button>
+                  )}
+                  {googleHint && (
+                    <div className="p-3.5 rounded-xl bg-[#191D20] border border-[#303735] text-xs text-[#A4AAA7] leading-relaxed">
+                      {googleHint}
                     </div>
                   )}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setGoogleHint(
-                      "Google One-Click requires CAMPUSCLOUD_GOOGLE_CLIENT_ID to be set on the server. Use Email OTP below to sign in right now."
-                    )
-                  }
-                  className="w-full h-10 px-4 rounded-xl border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] transition-colors flex items-center justify-center gap-2.5 text-xs font-medium text-[#F4F5F2] cursor-pointer"
-                >
-                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#EA4335"
-                      d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"
-                    />
-                  </svg>
-                  Continue with Google
-                </button>
-              )}
-              {googleHint && (
-                <div className="p-2.5 rounded-lg bg-[#191D20] border border-[#303735] text-[11px] text-[#A4AAA7] leading-relaxed">
-                  {googleHint}
+
+                  <div className="flex items-center gap-4 pt-3 text-xs font-mono text-[#727B77]">
+                    <div className="flex-1 h-px bg-[#303735]" />
+                    <span>OR EMAIL OTP</span>
+                    <div className="flex-1 h-px bg-[#303735]" />
+                  </div>
                 </div>
               )}
-            </div>
 
-            <div className="flex items-center gap-3 text-[11px] font-mono text-[#727B77]">
-              <div className="flex-1 h-px bg-[#303735]" />
-              <span>OR VIA EMAIL OTP</span>
-              <div className="flex-1 h-px bg-[#303735]" />
-            </div>
-
-            {/* Email OTP Form */}
-            {step === "email" ? (
-              <form key="step-email" onSubmit={handleRequestOtp} className="space-y-3.5 animate-view-enter">
-                <div>
-                  <label className="block text-[11px] font-mono uppercase tracking-wider text-[#A4AAA7] mb-1.5">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#727B77] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5] transition-colors"
-                    />
-                  </div>
-                </div>
-
-                {error && (
-                  <div className="p-3 rounded-xl bg-[#1F1215] border border-[#5B212A] text-xs text-[#FCA5A5]">
-                    {error}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={busy || !email.trim()}
-                  className="w-full h-10 px-4 rounded-xl bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-all inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
-                >
-                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
-                  {busy ? "Dispatching OTP..." : "Send 6-Digit OTP"}
-                </button>
-              </form>
-            ) : (
-              <form key="step-otp" onSubmit={handleVerifyOtp} className="space-y-4 animate-view-enter">
-                <div className="flex items-center justify-between text-xs text-[#A4AAA7]">
-                  <span className="truncate">
-                    Code sent to <span className="font-mono text-[#B9F4D5]">{email}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep("email");
-                      setDigits(["", "", "", "", "", ""]);
-                      setDevOtp(null);
-                      setError(null);
-                    }}
-                    className="text-[#80DDB7] hover:underline shrink-0 ml-2 cursor-pointer"
-                  >
-                    Change
-                  </button>
-                </div>
-
-                {devOtp && (
-                  <div className="p-3 rounded-xl bg-[#162922] border border-[#80DDB7]/35 text-xs text-[#B9F4D5] flex items-center justify-between">
-                    <span>Local Dev OTP:</span>
-                    <span className="font-mono font-bold tracking-widest text-[#F4F5F2]">{devOtp}</span>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-[11px] font-mono uppercase tracking-wider text-[#A4AAA7] mb-2">
-                    Enter 6-Digit Verification Code
-                  </label>
-                  <div
-                    className={`grid grid-cols-6 gap-2 ${shakeOtp ? "cc-otp-shake" : ""}`}
-                  >
-                    {digits.map((d, idx) => (
+              {/* Email OTP Step */}
+              {step === "email" ? (
+                <form key="step-email" onSubmit={handleRequestOtp} className="space-y-5 animate-view-enter">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-mono uppercase tracking-widest text-[#A4AAA7]">
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-5 h-5 text-[#727B77] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
-                        key={idx}
-                        ref={(el) => {
-                          otpRefs.current[idx] = el;
-                        }}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={d}
-                        onChange={(e) => handleDigitChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                        onPaste={handleDigitPaste}
-                        aria-label={`OTP digit ${idx + 1}`}
-                        className={`h-12 w-full rounded-xl border text-center font-mono text-lg font-bold transition-all focus:outline-none ${
-                          d
-                            ? "bg-[#162922] border-[#80DDB7] text-[#B9F4D5] cc-otp-filled"
-                            : "bg-[#090B0C] border-[#303735] text-[#F4F5F2] focus:border-[#B9F4D5] focus:bg-[#111416]"
-                        }`}
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full h-14 pl-12 pr-4 rounded-2xl bg-[#090B0C] border border-[#303735] text-base text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5] transition-all"
                       />
-                    ))}
+                    </div>
                   </div>
-                </div>
 
-                {error && (
-                  <div className="p-3 rounded-xl bg-[#1F1215] border border-[#5B212A] text-xs text-[#FCA5A5]">
-                    {error}
-                  </div>
-                )}
+                  {error && (
+                    <div className="p-4 rounded-2xl bg-[#1F1215] border border-[#5B212A] text-sm text-[#FCA5A5]">
+                      {error}
+                    </div>
+                  )}
 
-                <button
-                  type="submit"
-                  disabled={busy || otpCode.length !== 6}
-                  className="w-full h-10 px-4 rounded-xl bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-all inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                >
-                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                  {busy ? "Verifying..." : "Verify & Continue"}
-                </button>
-
-                <div className="flex items-center justify-between text-[11px] font-mono text-[#727B77]">
-                  <span>Expires in 10 minutes</span>
                   <button
-                    type="button"
-                    disabled={resendIn > 0 || busy}
-                    onClick={requestOtpCode}
-                    className="inline-flex items-center gap-1 text-[#80DDB7] hover:text-[#B9F4D5] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    type="submit"
+                    disabled={busy || !email.trim()}
+                    className="w-full h-14 px-6 rounded-full bg-[#B9F4D5] text-[#090B0C] text-base font-bold hover:bg-[#80DDB7] active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
                   >
-                    <RefreshCw className={`w-3 h-3 ${busy ? "animate-spin" : ""}`} />
-                    {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend OTP"}
+                    {busy ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <ArrowRight className="w-5 h-5" />
+                    )}
+                    {busy ? "Dispatching OTP..." : "Send 6-Digit OTP"}
                   </button>
-                </div>
-              </form>
-            )}
-          </>
-        )}
+                </form>
+              ) : (
+                <form key="step-otp" onSubmit={handleVerifyOtp} className="space-y-6 animate-view-enter">
+                  <div className="flex items-center justify-between text-sm text-[#A4AAA7] p-3.5 rounded-2xl bg-[#111416] border border-[#303735]">
+                    <span className="truncate font-mono text-[#B9F4D5]">{email}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep("email");
+                        setDigits(["", "", "", "", "", ""]);
+                        setDevOtp(null);
+                        setError(null);
+                      }}
+                      className="text-xs font-semibold text-[#F4F5F2] hover:text-[#B9F4D5] shrink-0 ml-3 cursor-pointer"
+                    >
+                      Change
+                    </button>
+                  </div>
+
+                  {devOtp && (
+                    <div className="p-4 rounded-2xl bg-[#162922] border border-[#80DDB7]/40 text-sm text-[#B9F4D5] flex items-center justify-between">
+                      <span>Local Dev OTP:</span>
+                      <span className="font-mono text-lg font-bold tracking-[0.2em] text-[#F4F5F2]">
+                        {devOtp}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
+                    <label className="block text-xs font-mono uppercase tracking-widest text-[#A4AAA7]">
+                      6-Digit Verification Code
+                    </label>
+                    <div className={`grid grid-cols-6 gap-2.5 ${shakeOtp ? "cc-otp-shake" : ""}`}>
+                      {digits.map((d, idx) => (
+                        <input
+                          key={idx}
+                          ref={(el) => {
+                            otpRefs.current[idx] = el;
+                          }}
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={d}
+                          onChange={(e) => handleDigitChange(idx, e.target.value)}
+                          onKeyDown={(e) => handleDigitKeyDown(idx, e)}
+                          onPaste={handleDigitPaste}
+                          aria-label={`OTP digit ${idx + 1}`}
+                          className={`h-16 w-full rounded-2xl border-2 text-center font-mono text-2xl font-bold transition-all focus:outline-none ${
+                            d
+                              ? "bg-[#162922] border-[#B9F4D5] text-[#B9F4D5] cc-otp-filled"
+                              : "bg-[#090B0C] border-[#303735] text-[#F4F5F2] focus:border-[#B9F4D5] focus:bg-[#111416]"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {error && (
+                    <div className="p-4 rounded-2xl bg-[#1F1215] border border-[#5B212A] text-sm text-[#FCA5A5]">
+                      {error}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={busy || otpCode.length !== 6}
+                    className="w-full h-14 px-6 rounded-full bg-[#B9F4D5] text-[#090B0C] text-base font-bold hover:bg-[#80DDB7] active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {busy ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="w-5 h-5" />
+                    )}
+                    {busy ? "Verifying..." : "Verify & Enter Studio"}
+                  </button>
+
+                  <div className="flex items-center justify-between text-xs font-mono text-[#727B77]">
+                    <span>Expires in 10 minutes</span>
+                    <button
+                      type="button"
+                      disabled={resendIn > 0 || busy}
+                      onClick={requestOtpCode}
+                      className="inline-flex items-center gap-1.5 text-[#80DDB7] hover:text-[#B9F4D5] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} />
+                      {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend OTP"}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <p className="text-xs text-[#727B77] leading-relaxed pt-2 border-t border-[#303735]/60">
+                No dummy accounts. Your projects, Studio files, and encrypted tokens
+                persist securely across every sign-out and sign-in.
+              </p>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

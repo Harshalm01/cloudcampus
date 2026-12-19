@@ -42,10 +42,9 @@ export function OnlineShell() {
       setBrowserWebMode(false);
       setAuthStatus(a);
     } catch {
-      // On static hosting (e.g. Vercel without a remote Python backend),
-      // run Online Edition directly in Browser Workspace Mode.
-      setBrowserWebMode(true);
-      setAuthStatus({ initialized: true, authenticated: true, username: "browser-user" });
+      // Always require explicit sign-in — never auto-create a dummy browser-user account.
+      setBrowserWebMode(false);
+      setAuthStatus({ initialized: true, authenticated: false, username: null });
     }
   }, []);
 
@@ -68,7 +67,7 @@ export function OnlineShell() {
 
   if (!authStatus) {
     return (
-      <div className="min-h-screen bg-[#070709] text-[#71717A] flex items-center justify-center text-xs font-mono">
+      <div className="min-h-screen w-full bg-[#090B0C] text-[#A4AAA7] flex items-center justify-center text-sm font-mono">
         Loading CAMPUS CLOUD Online...
       </div>
     );
@@ -80,6 +79,7 @@ export function OnlineShell() {
         onAuthenticated={(username) =>
           setAuthStatus({ initialized: true, authenticated: true, username })
         }
+        onBackHome={() => navigate("/")}
       />
     );
   }
