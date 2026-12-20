@@ -35,6 +35,10 @@ import { ServerRack3D } from "./components/ServerRack3D";
 import { DeploymentDeck3D } from "./components/DeploymentDeck3D";
 import { LaptopLaunchOverlay } from "./components/LaptopLaunchOverlay";
 import { ProjectCard3D } from "./components/ProjectCard3D";
+import { GitHubHeatmap } from "./components/GitHubHeatmap";
+import { DeveloperCardBuilder } from "./components/DeveloperCardBuilder";
+import { CartridgeInsertOverlay } from "./components/CartridgeInsertOverlay";
+import { DiscEtchOverlay } from "./components/DiscEtchOverlay";
 
 export type WebSection =
   | "overview"
@@ -73,6 +77,13 @@ export function WebModeShell({
   const [templateId, setTemplateId] = useState("static");
   const [error, setError] = useState<string | null>(null);
   const zipInputRef = useRef<HTMLInputElement | null>(null);
+  const [cartridgeEvent, setCartridgeEvent] = useState<{
+    title: string;
+    subtitle: string;
+    badge?: string;
+    project: WebProjectItem;
+  } | null>(null);
+  const [etchingProject, setEtchingProject] = useState<{ id: string; name: string } | null>(null);
 
   // Integrations
   const [integrations, setIntegrations] = useState<{
@@ -153,7 +164,12 @@ export function WebModeShell({
       setShowCreate(false);
       await loadAll();
       setActiveProject(created);
-      setSection("studio");
+      setCartridgeEvent({
+        title: created.name,
+        subtitle: `template: ${templateId}`,
+        badge: "NEW",
+        project: created,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create project.");
     }
@@ -166,7 +182,12 @@ export function WebModeShell({
       const created = await webApi.importZip(baseName, file);
       await loadAll();
       setActiveProject(created);
-      setSection("studio");
+      setCartridgeEvent({
+        title: created.name,
+        subtitle: file.name,
+        badge: "ZIP",
+        project: created,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "ZIP import failed.");
     }
@@ -908,7 +929,11 @@ export function WebModeShell({
                         project={p}
                         isActive={activeProject?.id === p.id}
                         exportUrl={webApi.exportZipUrl(p.id)}
-                        onExport={isBrowserOnly ? () => browserWebStore.downloadProjectZip(p.id) : undefined}
+                        onExport={
+                          isBrowserOnly
+                            ? () => setEtchingProject({ id: p.id, name: p.name })
+                            : undefined
+                        }
                         onOpenStudio={() => openStudioWith3D(p)}
                         onDelete={async () => {
                           if (!window.confirm(`Delete '${p.name}'?`)) return;
@@ -1068,7 +1093,12 @@ export function WebModeShell({
                                   });
                                   await loadAll();
                                   setActiveProject(created);
-                                  setSection("studio");
+                                  setCartridgeEvent({
+                                    title: created.name,
+                                    subtitle: `${r.full_name} · ${r.default_branch}`,
+                                    badge: "GITHUB",
+                                    project: created,
+                                  });
                                 } catch (err) {
                                   setError(err instanceof Error ? err.message : "Failed to import repository.");
                                 } finally {
@@ -1666,6 +1696,22 @@ export function WebModeShell({
                   </div>
                 </div>
 
+                {/* GitHub Contribution Heatmap */}
+                {integrations?.github.connected && integrations.github.account_label && (
+                  <GitHubHeatmap username={integrations.github.account_label} />
+                )}
+
+                {/* Shareable Developer Card Builder */}
+                <DeveloperCardBuilder
+                  username={username}
+                  githubHandle={integrations?.github.connected ? integrations.github.account_label ?? null : null}
+                  projectsCount={projects.length}
+                  githubImportsCount={githubReposCount}
+                  liveSites={projects
+                    .filter((p) => p.production_url || p.preview_url)
+                    .map((p) => ({ name: p.name, url: p.production_url ?? p.preview_url ?? "" }))}
+                />
+
                 {/* Connected Integrations Summary */}
                 <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">
                   <div className="flex items-center justify-between">
@@ -1727,6 +1773,30 @@ export function WebModeShell({
           onDone={() => {
             setLaunchingProject(null);
             setSection("studio");
+          }}
+        />
+      )}
+
+      {cartridgeEvent && (
+        <CartridgeInsertOverlay
+          title={cartridgeEvent.title}
+          subtitle={cartridgeEvent.subtitle}
+          badge={cartridgeEvent.badge}
+          onDone={() => {
+            setActiveProject(cartridgeEvent.project);
+            setCartridgeEvent(null);
+            setSection("studio");
+          }}
+        />
+      )}
+
+      {etchingProject && (
+        <DiscEtchOverlay
+          projectName={etchingProject.name}
+          onDone={() => {
+            const id = etchingProject.id;
+            setEtchingProject(null);
+            browserWebStore.downloadProjectZip(id);
           }}
         />
       )}

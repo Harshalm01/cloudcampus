@@ -14,6 +14,10 @@ import { MintConfettiBurst } from "./components/MintConfettiBurst";
 import { DeployCertificateModal } from "./components/DeployCertificateModal";
 import { DeploySpeedometer } from "./components/DeploySpeedometer";
 import { StudioContextMenu, type StudioContextMenuState } from "./components/StudioContextMenu";
+import { ApiTesterDrawer } from "./components/ApiTesterDrawer";
+import { WhiteboardDrawer } from "./components/WhiteboardDrawer";
+import { PneumaticPushOverlay } from "./components/PneumaticPushOverlay";
+import { LaunchBreakerModal } from "./components/LaunchBreakerModal";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -108,6 +112,12 @@ export function WebStudioView({
   const [ghInput, setGhInput] = useState("");
   const [ghBusy, setGhBusy] = useState(false);
   const [deployPromptOpen, setDeployPromptOpen] = useState(false);
+  const [pushDispatch, setPushDispatch] = useState<{
+    repoName: string;
+    branch: string;
+    message: string;
+  } | null>(null);
+  const [crtBootKey, setCrtBootKey] = useState(0);
   const [customSiteName, setCustomSiteName] = useState(
     project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
   );
@@ -115,7 +125,7 @@ export function WebStudioView({
   const [certOpen, setCertOpen] = useState(false);
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
-  const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "snippets" | null>(null);
+  const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "snippets" | "api" | "sketch" | null>(null);
   const [deployReceipt, setDeployReceipt] = useState<{ url: string; durationSec: number } | null>(null);
   const [confettiActive, setConfettiActive] = useState(false);
   const [contextMenu, setContextMenu] = useState<StudioContextMenuState | null>(null);
@@ -311,6 +321,11 @@ export function WebStudioView({
         if (activeTab?.dirty) await saveTab(activeTab);
         const res = await webApi.githubPush(project.id, val);
         setDeployMsg(`${res.output} (${repoName ?? "origin"} @ ${branchName})`);
+        setPushDispatch({
+          repoName: repoName ?? "origin",
+          branch: branchName,
+          message: val,
+        });
       } else if (ghModal === "change_repo") {
         const res = await webApi.githubSetRemote(project.id, val);
         setRepoName(res.repo_full_name);
@@ -664,49 +679,15 @@ export function WebStudioView({
       )}
 
       {deployPromptOpen && (
-        <div className="px-4 py-2.5 border-b border-[#303735] bg-[#111416] flex flex-wrap items-center gap-2.5 shrink-0 cc-panel-expand">
-          <span className="text-xs font-mono text-[#B9F4D5]">
-            Website name (optional):
-          </span>
-          <div className="flex items-center rounded-lg bg-[#090B0C] border border-[#303735] focus-within:border-[#B9F4D5] overflow-hidden">
-            <input
-              value={customSiteName}
-              onChange={(e) =>
-                setCustomSiteName(
-                  e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")
-                )
-              }
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleDeployPublic(customSiteName);
-                if (e.key === "Escape") setDeployPromptOpen(false);
-              }}
-              autoFocus
-              placeholder="e.g. harshalmehta"
-              className="w-48 h-8 px-3 bg-transparent text-xs font-mono text-[#F4F5F2] focus:outline-none"
-            />
-            <span className="h-8 px-2.5 bg-[#191D20] border-l border-[#303735] flex items-center text-[11px] font-mono text-[#80DDB7]">
-              .vercel.app
-            </span>
-          </div>
-          <span className="text-[11px] font-mono text-[#727B77] hidden md:inline">
-            https://{customSiteName || project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}.vercel.app
-          </span>
-          <button
-            type="button"
-            disabled={deploying}
-            onClick={() => handleDeployPublic(customSiteName)}
-            className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Rocket className="w-3.5 h-3.5" /> Deploy Now
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeployPromptOpen(false)}
-            className="h-8 px-2.5 rounded-lg border border-[#303735] text-xs text-[#A4AAA7] hover:text-white cursor-pointer"
-          >
-            Cancel
-          </button>
-        </div>
+        <LaunchBreakerModal
+          projectName={project.name}
+          siteName={customSiteName}
+          onSiteNameChange={(v) =>
+            setCustomSiteName(v.toLowerCase().replace(/[^a-z0-9-]/g, ""))
+          }
+          onConfirmLaunch={() => handleDeployPublic(customSiteName)}
+          onCancel={() => setDeployPromptOpen(false)}
+        />
       )}
 
       {ghModal && (
@@ -951,7 +932,10 @@ export function WebStudioView({
                   </a>
                 )}
                 <button
-                  onClick={() => refreshPreview(true)}
+                  onClick={() => {
+                    setCrtBootKey((k) => k + 1);
+                    refreshPreview(true);
+                  }}
                   title="Refresh preview"
                   className="text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
                 >
@@ -977,24 +961,30 @@ export function WebStudioView({
                   </div>
                 )}
 
-                {previewMode === "live" && publicUrl ? (
-                  <iframe
-                    key={publicUrl}
-                    title="Live Deployed Preview"
-                    src={publicUrl}
-                    className="flex-1 w-full bg-[#090B0C]"
-                  />
-                ) : (
-                  <iframe
-                    title="Web Mode Preview"
-                    sandbox="allow-scripts"
-                    srcDoc={
-                      previewDoc ||
-                      "<html><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#090b0c;color:#727b77;font-family:monospace;font-size:12px;'>Loading preview...</body></html>"
-                    }
-                    className="flex-1 w-full bg-[#090B0C]"
-                  />
-                )}
+                <div
+                  key={crtBootKey}
+                  className="relative flex-1 w-full flex flex-col overflow-hidden bg-[#090B0C] cc-crt-boot"
+                >
+                  {previewMode === "live" && publicUrl ? (
+                    <iframe
+                      key={publicUrl}
+                      title="Live Deployed Preview"
+                      src={publicUrl}
+                      className="flex-1 w-full bg-[#090B0C]"
+                    />
+                  ) : (
+                    <iframe
+                      title="Web Mode Preview"
+                      sandbox="allow-scripts"
+                      srcDoc={
+                        previewDoc ||
+                        "<html><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#090b0c;color:#727b77;font-family:monospace;font-size:12px;'>Loading preview...</body></html>"
+                      }
+                      className="flex-1 w-full bg-[#090B0C]"
+                    />
+                  )}
+                  <div className="pointer-events-none absolute inset-x-0 h-0.5 bg-[#B9F4D5] shadow-[0_0_16px_#B9F4D5] cc-crt-sweep" />
+                </div>
 
                 {deviceMode === "mobile" && (
                   <div className="h-4 bg-[#090B0C] flex items-center justify-center shrink-0">
@@ -1039,6 +1029,17 @@ export function WebStudioView({
                 )
               );
             }}
+            onClose={() => setRightDrawer(null)}
+          />
+        )}
+
+        {rightDrawer === "api" && (
+          <ApiTesterDrawer onClose={() => setRightDrawer(null)} />
+        )}
+
+        {rightDrawer === "sketch" && (
+          <WhiteboardDrawer
+            projectName={project.name}
             onClose={() => setRightDrawer(null)}
           />
         )}
@@ -1183,6 +1184,14 @@ export function WebStudioView({
             setDeployPromptOpen(true);
           }}
           onClose={() => setContextMenu(null)}
+        />
+      )}
+      {pushDispatch && (
+        <PneumaticPushOverlay
+          repoName={pushDispatch.repoName}
+          branch={pushDispatch.branch}
+          message={pushDispatch.message}
+          onDone={() => setPushDispatch(null)}
         />
       )}
     </div>

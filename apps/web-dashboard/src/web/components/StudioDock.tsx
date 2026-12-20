@@ -5,19 +5,23 @@ import {
   Image as ImageIcon,
   KeyRound,
   Palette,
+  PenTool,
   QrCode,
+  Webhook,
 } from "lucide-react";
+
+type DrawerId = "commits" | "assets" | "snippets" | "api" | "sketch";
 
 interface StudioDockProps {
   explorerOpen: boolean;
   previewOpen: boolean;
   envOpen: boolean;
-  rightDrawer: "commits" | "assets" | "snippets" | null;
+  rightDrawer: DrawerId | null;
   hasPublicUrl: boolean;
   onToggleExplorer: () => void;
   onTogglePreview: () => void;
   onToggleEnv: () => void;
-  onToggleDrawer: (d: "commits" | "assets" | "snippets") => void;
+  onToggleDrawer: (d: DrawerId) => void;
   onOpenQr: () => void;
 }
 
@@ -40,6 +44,8 @@ export function StudioDock({
     { id: "assets", label: "Assets", icon: ImageIcon, active: rightDrawer === "assets", onClick: () => onToggleDrawer("assets") },
     { id: "snippets", label: "Snippets", icon: Palette, active: rightDrawer === "snippets", onClick: () => onToggleDrawer("snippets") },
     { id: "commits", label: "Commits", icon: GitCommitHorizontal, active: rightDrawer === "commits", onClick: () => onToggleDrawer("commits") },
+    { id: "api", label: "API Tester", icon: Webhook, active: rightDrawer === "api", onClick: () => onToggleDrawer("api") },
+    { id: "sketch", label: "Sketch", icon: PenTool, active: rightDrawer === "sketch", onClick: () => onToggleDrawer("sketch") },
   ];
 
   return (
