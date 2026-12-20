@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Flame, GitCommitHorizontal, Loader2, RefreshCw } from "lucide-react";
+import { browserWebStore, isBrowserWebMode } from "../services/browserWebStore";
 
 interface ContribDay {
   date: string;
@@ -20,6 +21,7 @@ const LEVEL_COLORS: Record<number, string> = {
 };
 
 export function GitHubHeatmap({ username }: GitHubHeatmapProps) {
+  const [resolvedHandle, setResolvedHandle] = useState(username.trim().replace(/^@/, ""));
   const [days, setDays] = useState<ContribDay[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [loading, setLoading] = useState(false);
@@ -27,11 +29,21 @@ export function GitHubHeatmap({ username }: GitHubHeatmapProps) {
   const [hoverDay, setHoverDay] = useState<ContribDay | null>(null);
 
   const load = async () => {
-    const clean = username.trim().replace(/^@/, "");
+    let clean = username.trim().replace(/^@/, "");
     if (!clean) return;
     setLoading(true);
     setError(null);
     try {
+      // In Browser Cloud mode, "Browser Token" is a placeholder label — resolve the real GitHub login
+      if ((clean.includes(" ") || clean.toLowerCase() === "browser token") && isBrowserWebMode()) {
+        const login = await browserWebStore.resolveGithubLogin();
+        if (login) {
+          clean = login;
+        } else {
+          throw new Error("Could not detect your GitHub username. Re-save your GitHub token in Integrations.");
+        }
+      }
+      setResolvedHandle(clean);
       const res = await fetch(
         `https://github-contributions-api.jogruber.de/v4/${encodeURIComponent(clean)}?y=last`
       );
@@ -88,7 +100,7 @@ export function GitHubHeatmap({ username }: GitHubHeatmapProps) {
           <h3 className="font-display text-sm font-semibold text-[#F4F5F2]">
             GitHub Contribution Heatmap
           </h3>
-          <span className="font-mono text-[10px] text-[#80DDB7]">@{username}</span>
+          <span className="font-mono text-[10px] text-[#80DDB7]">@{resolvedHandle}</span>
         </div>
         <div className="flex items-center gap-2 text-[11px] font-mono">
           <span className="px-2 py-0.5 rounded bg-[#162922] border border-[#80DDB7]/30 text-[#B9F4D5]">

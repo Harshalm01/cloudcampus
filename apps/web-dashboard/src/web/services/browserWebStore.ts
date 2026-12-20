@@ -225,6 +225,30 @@ export const browserWebStore = {
     return { provider, connected: true, account_label: "Browser Token" };
   },
 
+  resolveGithubLogin: async (): Promise<string | null> => {
+    const cur = browserWebStore.integrations();
+    const token = cur.github.token;
+    if (!token) return null;
+    try {
+      const res = await fetch("https://api.github.com/user", {
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!res.ok) return null;
+      const user = (await res.json()) as { login?: string };
+      if (user.login) {
+        cur.github = { ...cur.github, account_label: user.login };
+        writeJson(INTEGRATIONS_KEY, cur);
+        return user.login;
+      }
+    } catch {
+      // ignore network errors
+    }
+    return null;
+  },
+
   disconnectIntegration: (provider: "github" | "vercel") => {
     const cur = browserWebStore.integrations();
     cur[provider] = { connected: false, account_label: null };
@@ -783,17 +807,33 @@ export const browserWebStore = {
     if (!proj || !proj.repo_full_name) {
       throw new Error("Link a GitHub repository first using Change Repo to Push.");
     }
-    const baseBranch = proj.branch || "main";
+    let baseBranch = proj.branch || "main";
     const headers = {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     };
 
-    const refRes = await fetch(
+    let refRes = await fetch(
       `https://api.github.com/repos/${proj.repo_full_name}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
       { headers }
     );
+    if (refRes.status === 404) {
+      const repoRes = await fetch(
+        `https://api.github.com/repos/${proj.repo_full_name}`,
+        { headers }
+      );
+      if (repoRes.ok) {
+        const repoData = (await repoRes.json()) as { default_branch?: string };
+        if (repoData.default_branch && repoData.default_branch !== baseBranch) {
+          baseBranch = repoData.default_branch;
+          refRes = await fetch(
+            `https://api.github.com/repos/${proj.repo_full_name}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
+            { headers }
+          );
+        }
+      }
+    }
     if (!refRes.ok) {
       throw new Error(`Could not read base branch '${baseBranch}' (${refRes.status}).`);
     }

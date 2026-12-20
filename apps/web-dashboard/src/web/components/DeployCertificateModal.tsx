@@ -268,7 +268,7 @@ export function DeployCertificateModal({
     img.onload = () => drawCard(img);
     img.onerror = () => drawCard();
     img.src = qrUrl;
-  }, [projectName, url, framework, author, serial, dateStr, qrUrl]);
+  }, [projectName, url, framework, author, serial, dateStr, qrUrl, animKey]);
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
