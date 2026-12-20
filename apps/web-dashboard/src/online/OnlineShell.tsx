@@ -36,6 +36,7 @@ export function OnlineShell() {
   const activeSection = pathToWebSection(location.pathname);
 
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [modeReady, setModeReady] = useState(false);
 
   const checkAuth = useCallback(async () => {
     try {
@@ -54,16 +55,24 @@ export function OnlineShell() {
   }, [checkAuth]);
 
   useEffect(() => {
-    if (!authStatus?.authenticated) return;
+    if (!authStatus?.authenticated) {
+      setModeReady(false);
+      return;
+    }
     let cancelled = false;
+    setModeReady(false);
     fetch("/api/v1/web/templates", { credentials: "include" })
       .then((res) => {
         if (!cancelled) {
-          setBrowserWebMode(res.status === 404);
+          setBrowserWebMode(res.status === 404 || res.status === 405 || res.status === 501);
+          setModeReady(true);
         }
       })
       .catch(() => {
-        if (!cancelled) setBrowserWebMode(true);
+        if (!cancelled) {
+          setBrowserWebMode(true);
+          setModeReady(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -77,6 +86,7 @@ export function OnlineShell() {
       // ignore in browser workspace mode
     } finally {
       setStoredToken(null);
+      setModeReady(false);
       setAuthStatus((prev) =>
         prev ? { ...prev, authenticated: false, username: null } : null
       );
@@ -96,6 +106,10 @@ export function OnlineShell() {
         onBackHome={() => navigate("/")}
       />
     );
+  }
+
+  if (!modeReady) {
+    return <CloudBootLoader label="Loading Cloud Workspace..." />;
   }
 
   return (
