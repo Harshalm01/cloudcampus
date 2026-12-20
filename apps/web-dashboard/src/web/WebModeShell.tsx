@@ -15,6 +15,8 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Rocket,
@@ -212,6 +214,16 @@ export function WebModeShell({
   const githubReposCount = projects.filter((p) => p.source_type === "github").length;
   const liveDomainsCount = projects.filter((p) => p.production_url || p.preview_url).length;
   const [quickSearch, setQuickSearch] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem("cc_sidebar_collapsed") === "1";
+  });
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem("cc_sidebar_collapsed", next ? "1" : "0");
+      return next;
+    });
+  };
   const [launchingProject, setLaunchingProject] = useState<WebProjectItem | null>(null);
   const openStudioWith3D = (p: WebProjectItem) => {
     setActiveProject(p);
@@ -235,6 +247,14 @@ export function WebModeShell({
       {/* Top Bar */}
       <header className="h-12 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="p-1.5 rounded-lg border border-[#303735] bg-[#111416] text-[#A4AAA7] hover:text-[#B9F4D5] hover:border-[#80DDB7]/50 transition-colors cursor-pointer shrink-0"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          </button>
           <div className="flex items-center gap-2.5 shrink-0">
             <CampusCloudLogoMark className="w-7 h-5" />
             <div className="leading-tight">
@@ -301,14 +321,20 @@ export function WebModeShell({
       </header>
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Navigation Sidebar */}
-        <aside className="w-60 h-full bg-[#0D1012] border-r border-[#303735]/80 flex flex-col justify-between shrink-0">
-          <nav className="p-3 space-y-5 overflow-y-auto">
+        {/* Left Navigation Sidebar (Collapsible Icon Rail) */}
+        <aside
+          className={`${
+            sidebarCollapsed ? "w-16" : "w-60"
+          } h-full bg-[#0D1012] border-r border-[#303735]/80 flex flex-col justify-between shrink-0 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] relative z-20`}
+        >
+          <nav className={`${sidebarCollapsed ? "p-2 space-y-3" : "p-3 space-y-5"} overflow-y-auto overflow-x-visible`}>
             {navGroups.map((grp) => (
               <div key={grp.group} className="space-y-1">
-                <div className="px-3 pb-1 font-mono text-[10px] uppercase tracking-widest text-[#727B77]">
-                  {grp.group}
-                </div>
+                {!sidebarCollapsed && (
+                  <div className="px-3 pb-1 font-mono text-[10px] uppercase tracking-widest text-[#727B77]">
+                    {grp.group}
+                  </div>
+                )}
                 {grp.items.map((item) => {
                   const Icon = item.icon;
                   const active = section === item.id;
@@ -316,14 +342,22 @@ export function WebModeShell({
                     <button
                       key={item.id}
                       onClick={() => setSection(item.id)}
-                      className={`w-full h-9 px-3 rounded-lg flex items-center gap-3 text-[13px] transition-all duration-150 cursor-pointer ${
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={`group relative w-full h-9 rounded-lg flex items-center ${
+                        sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3"
+                      } text-[13px] transition-all duration-150 cursor-pointer ${
                         active
                           ? "bg-[#162922] text-[#B9F4D5] border border-[#80DDB7]/30 font-medium"
                           : "text-[#A4AAA7] hover:text-[#F4F5F2] hover:bg-[#191D20] border border-transparent"
                       }`}
                     >
                       <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#B9F4D5]" : "text-[#727B77]"}`} />
-                      <span>{item.label}</span>
+                      {!sidebarCollapsed && <span>{item.label}</span>}
+                      {sidebarCollapsed && (
+                        <span className="pointer-events-none absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-[#111416] border border-[#303735] font-mono text-[11px] text-[#F4F5F2] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-xl z-50">
+                          {item.label}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -332,36 +366,46 @@ export function WebModeShell({
           </nav>
 
           {/* Bottom User Profile & Logout */}
-          <div className="p-3 border-t border-[#303735]/80 space-y-2.5">
-            <div className="px-3 py-2 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#80DDB7] animate-pulse" />
-                <div>
-                  <div className="text-[11px] font-medium text-[#F4F5F2]">Cloud Studio</div>
-                  <div className="text-[10px] text-[#80DDB7]">Online</div>
+          <div className={`${sidebarCollapsed ? "p-2 space-y-2" : "p-3 space-y-2.5"} border-t border-[#303735]/80`}>
+            {!sidebarCollapsed && (
+              <div className="px-3 py-2 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#80DDB7] animate-pulse" />
+                  <div>
+                    <div className="text-[11px] font-medium text-[#F4F5F2]">Cloud Studio</div>
+                    <div className="text-[10px] text-[#80DDB7]">Online</div>
+                  </div>
                 </div>
+                <Activity className="w-3.5 h-3.5 text-[#80DDB7]" />
               </div>
-              <Activity className="w-3.5 h-3.5 text-[#80DDB7]" />
-            </div>
+            )}
 
-            <div className="p-2.5 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between gap-2">
+            <div
+              className={`rounded-xl border border-[#303735] bg-[#111416] flex items-center ${
+                sidebarCollapsed ? "flex-col gap-2 p-1.5" : "justify-between gap-2 p-2.5"
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => setSection("settings")}
-                className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                className={`flex items-center cursor-pointer group ${
+                  sidebarCollapsed ? "justify-center" : "gap-2.5 min-w-0 flex-1 text-left"
+                }`}
                 title="Open Account Settings"
               >
                 <div className="w-8 h-8 rounded-full bg-[#162922] border border-[#80DDB7]/40 flex items-center justify-center text-xs font-bold text-[#B9F4D5] shrink-0">
                   {initials}
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-[#F4F5F2] group-hover:text-[#B9F4D5] transition-colors truncate">
-                    {username}
+                {!sidebarCollapsed && (
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-[#F4F5F2] group-hover:text-[#B9F4D5] transition-colors truncate">
+                      {username}
+                    </div>
+                    <div className="font-mono text-[10px] text-[#727B77]">
+                      {isBrowserOnly ? "Browser Cloud" : "Signed in"}
+                    </div>
                   </div>
-                  <div className="font-mono text-[10px] text-[#727B77]">
-                    {isBrowserOnly ? "Browser Cloud" : "Signed in"}
-                  </div>
-                </div>
+                )}
               </button>
               <button
                 type="button"

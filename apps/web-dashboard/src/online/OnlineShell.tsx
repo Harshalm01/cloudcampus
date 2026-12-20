@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { WebAuthGate } from "../web/WebAuthGate";
+import { CloudBootLoader } from "../web/components/CloudBootLoader";
 import { api, setStoredToken } from "../lib/api";
 import type { AuthStatus } from "../types/system";
 import type { WebSection } from "../web/WebModeShell";
@@ -83,11 +84,7 @@ export function OnlineShell() {
   }
 
   if (!authStatus) {
-    return (
-      <div className="min-h-screen w-full bg-[#090B0C] text-[#A4AAA7] flex items-center justify-center text-sm font-mono">
-        Loading CAMPUS CLOUD Online...
-      </div>
-    );
+    return <CloudBootLoader />;
   }
 
   if (!authStatus.authenticated) {
@@ -102,13 +99,7 @@ export function OnlineShell() {
   }
 
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#070709] flex items-center justify-center text-xs font-mono text-[#71717A]">
-          Loading Online Studio...
-        </div>
-      }
-    >
+    <Suspense fallback={<CloudBootLoader label="Launching Cloud Studio..." />}>
       <WebModeShell
         username={authStatus.username ?? "user"}
         externalSection={activeSection}

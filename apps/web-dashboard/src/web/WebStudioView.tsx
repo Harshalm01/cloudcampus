@@ -12,6 +12,8 @@ import { StudioDock } from "./components/StudioDock";
 import { DeployPipelineRadar } from "./components/DeployPipelineRadar";
 import { MintConfettiBurst } from "./components/MintConfettiBurst";
 import { DeployCertificateModal } from "./components/DeployCertificateModal";
+import { DeploySpeedometer } from "./components/DeploySpeedometer";
+import { StudioContextMenu, type StudioContextMenuState } from "./components/StudioContextMenu";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -116,6 +118,7 @@ export function WebStudioView({
   const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "snippets" | null>(null);
   const [deployReceipt, setDeployReceipt] = useState<{ url: string; durationSec: number } | null>(null);
   const [confettiActive, setConfettiActive] = useState(false);
+  const [contextMenu, setContextMenu] = useState<StudioContextMenuState | null>(null);
   const deployStartRef = useRef<number>(0);
   const [envOpen, setEnvOpen] = useState(false);
   const [envVars, setEnvVars] = useState<{ key: string; value: string; is_secret: boolean }[]>([]);
@@ -812,12 +815,23 @@ export function WebStudioView({
         </div>
         )}
 
-        <div className="flex-1 flex flex-col min-w-0">
+        <div
+          className="flex-1 flex flex-col min-w-0"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setContextMenu({ x: e.clientX, y: e.clientY, tabPath: activePath });
+          }}
+        >
           <div className="h-9 bg-[#0D0D10] border-b border-white/[0.08] flex items-center overflow-x-auto shrink-0">
             {tabs.map((t) => (
               <div
                 key={t.path}
                 onClick={() => setActivePath(t.path)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setContextMenu({ x: e.clientX, y: e.clientY, tabPath: t.path });
+                }}
                 className={`h-full px-3 border-r border-white/[0.08] flex items-center gap-2 text-xs font-mono cursor-pointer shrink-0 ${
                   activePath === t.path ? "bg-[#070709] text-[#F5F3EE]" : "text-[#71717A] hover:text-[#F5F3EE]"
                 }`}
@@ -1051,7 +1065,7 @@ export function WebStudioView({
       </div>
 
       {logsOpen && (
-        <div className="h-52 border-t border-[#303735]/80 bg-[#0B0B0F] flex flex-col shrink-0 cc-panel-expand">
+        <div className="h-64 border-t border-[#303735]/80 bg-[#0B0B0F] flex flex-col shrink-0 cc-panel-expand">
           <div className="h-8 px-3 border-b border-[#303735]/80 flex items-center justify-between text-[11px] font-mono text-[#A4AAA7]">
             <span>
               Deployment Logs {deployStatus ? `· ${deployStatus.toUpperCase()}` : ""}
@@ -1064,6 +1078,12 @@ export function WebStudioView({
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
+          <DeploySpeedometer
+            projectId={project.id}
+            status={deployStatus}
+            startedAt={deployStartRef.current}
+            fileCount={flattenFilePaths(tree).length}
+          />
           <DeployPipelineRadar status={deployStatus} />
           <pre className="flex-1 overflow-y-auto p-3 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed">
             {deployLogs.length > 0 ? deployLogs.join("\n") : "Waiting for deployment logs..."}
@@ -1113,6 +1133,57 @@ export function WebStudioView({
 
       {confettiActive && (
         <MintConfettiBurst onDone={() => setConfettiActive(false)} />
+      )}
+
+      {contextMenu && (
+        <StudioContextMenu
+          menu={contextMenu}
+          hasDirtyTab={Boolean(tabs.find((t) => t.path === contextMenu.tabPath)?.dirty)}
+          onSave={
+            contextMenu.tabPath
+              ? () => {
+                  const target = tabs.find((t) => t.path === contextMenu.tabPath);
+                  if (target) saveTab(target);
+                }
+              : undefined
+          }
+          onCopyPath={
+            contextMenu.tabPath
+              ? () => {
+                  navigator.clipboard.writeText(contextMenu.tabPath ?? "").catch(() => {});
+                }
+              : undefined
+          }
+          onCloseTab={
+            contextMenu.tabPath
+              ? () => {
+                  const p = contextMenu.tabPath!;
+                  setTabs((prev) => {
+                    const next = prev.filter((x) => x.path !== p);
+                    if (activePath === p) setActivePath(next[0]?.path ?? null);
+                    return next;
+                  });
+                }
+              : undefined
+          }
+          onCloseOthers={
+            contextMenu.tabPath
+              ? () => {
+                  const p = contextMenu.tabPath!;
+                  setTabs((prev) => prev.filter((x) => x.path === p));
+                  setActivePath(p);
+                }
+              : undefined
+          }
+          onTogglePreview={() => setPreviewOpen((v) => !v)}
+          onDeployPublic={() => {
+            setCustomSiteName(
+              project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
+            );
+            setDeployPromptOpen(true);
+          }}
+          onClose={() => setContextMenu(null)}
+        />
       )}
     </div>
   );
