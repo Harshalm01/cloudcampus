@@ -6,7 +6,6 @@ import { webApi, type WebProjectItem } from "./services/webApi";
 import { QrShareModal } from "./components/QrShareModal";
 import { CommitHistoryDrawer } from "./components/CommitHistoryDrawer";
 import { AssetsDrawer } from "./components/AssetsDrawer";
-import { SnippetsDrawer } from "./components/SnippetsDrawer";
 import { DeployReceiptToast } from "./components/DeployReceiptToast";
 import { StudioDock } from "./components/StudioDock";
 import { DeployPipelineRadar } from "./components/DeployPipelineRadar";
@@ -14,10 +13,10 @@ import { MintConfettiBurst } from "./components/MintConfettiBurst";
 import { DeployCertificateModal } from "./components/DeployCertificateModal";
 import { DeploySpeedometer } from "./components/DeploySpeedometer";
 import { StudioContextMenu, type StudioContextMenuState } from "./components/StudioContextMenu";
-import { ApiTesterDrawer } from "./components/ApiTesterDrawer";
 import { WhiteboardDrawer } from "./components/WhiteboardDrawer";
 import { PneumaticPushOverlay } from "./components/PneumaticPushOverlay";
 import { LaunchBreakerModal } from "./components/LaunchBreakerModal";
+import { LaunchReelModal } from "./components/LaunchReelModal";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -123,9 +122,10 @@ export function WebStudioView({
   );
   const [qrOpen, setQrOpen] = useState(false);
   const [certOpen, setCertOpen] = useState(false);
+  const [reelOpen, setReelOpen] = useState(false);
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
-  const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "snippets" | "api" | "sketch" | null>(null);
+  const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "sketch" | null>(null);
   const [deployReceipt, setDeployReceipt] = useState<{ url: string; durationSec: number } | null>(null);
   const [confettiActive, setConfettiActive] = useState(false);
   const [contextMenu, setContextMenu] = useState<StudioContextMenuState | null>(null);
@@ -1015,28 +1015,6 @@ export function WebStudioView({
           />
         )}
 
-        {rightDrawer === "snippets" && (
-          <SnippetsDrawer
-            hasActiveFile={Boolean(activeTab)}
-            onInsert={(code) => {
-              if (!activeTab) return;
-              const nextContent = `${activeTab.content}${activeTab.content.endsWith("\n") ? "" : "\n"}\n${code}\n`;
-              setTabs((prev) =>
-                prev.map((t) =>
-                  t.path === activeTab.path
-                    ? { ...t, content: nextContent, dirty: true }
-                    : t
-                )
-              );
-            }}
-            onClose={() => setRightDrawer(null)}
-          />
-        )}
-
-        {rightDrawer === "api" && (
-          <ApiTesterDrawer onClose={() => setRightDrawer(null)} />
-        )}
-
         {rightDrawer === "sketch" && (
           <WhiteboardDrawer
             projectName={project.name}
@@ -1062,6 +1040,7 @@ export function WebStudioView({
           }}
           onToggleDrawer={(d) => setRightDrawer((cur) => (cur === d ? null : d))}
           onOpenQr={() => setQrOpen(true)}
+          onOpenReel={() => setReelOpen(true)}
         />
       </div>
 
@@ -1100,6 +1079,10 @@ export function WebStudioView({
             setQrOpen(false);
             setCertOpen(true);
           }}
+          onOpenReel={() => {
+            setQrOpen(false);
+            setReelOpen(true);
+          }}
           onClose={() => setQrOpen(false)}
         />
       )}
@@ -1129,6 +1112,17 @@ export function WebStudioView({
           url={publicUrl}
           framework={project.framework}
           onClose={() => setCertOpen(false)}
+        />
+      )}
+
+      {reelOpen && publicUrl && (
+        <LaunchReelModal
+          projectName={project.name}
+          url={publicUrl}
+          framework={project.framework}
+          filesCount={flattenFilePaths(tree).length}
+          authorName={repoName?.split("/")[0] || "Builder"}
+          onClose={() => setReelOpen(false)}
         />
       )}
 

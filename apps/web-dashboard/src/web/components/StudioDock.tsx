@@ -1,16 +1,15 @@
 import {
+  Clapperboard,
   Eye,
   FolderTree,
   GitCommitHorizontal,
   Image as ImageIcon,
   KeyRound,
-  Palette,
   PenTool,
   QrCode,
-  Webhook,
 } from "lucide-react";
 
-type DrawerId = "commits" | "assets" | "snippets" | "api" | "sketch";
+type DrawerId = "commits" | "assets" | "sketch";
 
 interface StudioDockProps {
   explorerOpen: boolean;
@@ -23,6 +22,7 @@ interface StudioDockProps {
   onToggleEnv: () => void;
   onToggleDrawer: (d: DrawerId) => void;
   onOpenQr: () => void;
+  onOpenReel: () => void;
 }
 
 export function StudioDock({
@@ -36,15 +36,14 @@ export function StudioDock({
   onToggleEnv,
   onToggleDrawer,
   onOpenQr,
+  onOpenReel,
 }: StudioDockProps) {
   const items = [
     { id: "explorer", label: "Explorer", icon: FolderTree, active: explorerOpen, onClick: onToggleExplorer },
     { id: "preview", label: "Preview", icon: Eye, active: previewOpen, onClick: onTogglePreview },
     { id: "env", label: "Env Vars", icon: KeyRound, active: envOpen, onClick: onToggleEnv },
     { id: "assets", label: "Assets", icon: ImageIcon, active: rightDrawer === "assets", onClick: () => onToggleDrawer("assets") },
-    { id: "snippets", label: "Snippets", icon: Palette, active: rightDrawer === "snippets", onClick: () => onToggleDrawer("snippets") },
     { id: "commits", label: "Commits", icon: GitCommitHorizontal, active: rightDrawer === "commits", onClick: () => onToggleDrawer("commits") },
-    { id: "api", label: "API Tester", icon: Webhook, active: rightDrawer === "api", onClick: () => onToggleDrawer("api") },
     { id: "sketch", label: "Sketch", icon: PenTool, active: rightDrawer === "sketch", onClick: () => onToggleDrawer("sketch") },
   ];
 
@@ -88,6 +87,17 @@ export function StudioDock({
               <QrCode className="w-4 h-4" />
               <span className="pointer-events-none absolute -top-8 px-2 py-0.5 rounded-md bg-[#090B0C] border border-[#303735] font-mono text-[10px] text-[#B9F4D5] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
                 QR Share
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenReel}
+              title="Create Launch Reel Video"
+              className="cc-dock-item group relative w-10 h-10 rounded-xl border border-[#80DDB7]/60 bg-[#162922] text-[#B9F4D5] hover:bg-[#B9F4D5] hover:text-[#090B0C] flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <Clapperboard className="w-4 h-4" />
+              <span className="pointer-events-none absolute -top-8 px-2 py-0.5 rounded-md bg-[#090B0C] border border-[#303735] font-mono text-[10px] text-[#B9F4D5] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                Launch Reel
               </span>
             </button>
           </>

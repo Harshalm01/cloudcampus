@@ -377,6 +377,48 @@ export const browserWebStore = {
       tree?: { path: string; type: string; size?: number; sha?: string }[];
     };
 
+    // Guard: reject unsupported backend, Docker, or multi-service repos during initial stage
+    const allEntries = treeData.tree ?? [];
+    const rootFiles = new Set(
+      allEntries
+        .filter((e) => e.type === "blob" && !e.path.includes("/"))
+        .map((e) => e.path.toLowerCase())
+    );
+    const rootDirs = new Set(
+      allEntries
+        .filter((e) => e.type === "tree" && !e.path.includes("/"))
+        .map((e) => e.path.toLowerCase())
+    );
+    const hasRootIndex =
+      rootFiles.has("index.html") ||
+      allEntries.some((e) => e.type === "blob" && e.path.toLowerCase() === "public/index.html");
+    const hasRootPkg = rootFiles.has("package.json");
+    const backendMarkers = [
+      "dockerfile",
+      "docker-compose.yml",
+      "docker-compose.yaml",
+      "requirements.txt",
+      "pyproject.toml",
+      "manage.py",
+      "app.py",
+      "main.py",
+      "server.py",
+      "wsgi.py",
+      "asgi.py",
+      "pom.xml",
+      "build.gradle",
+      "go.mod",
+      "cargo.toml",
+    ];
+    const hasBackendMarker = backendMarkers.some((f) => rootFiles.has(f));
+    const isMonorepo = rootDirs.has("backend") && rootDirs.has("frontend");
+
+    if (hasBackendMarker || isMonorepo || (!hasRootIndex && !hasRootPkg)) {
+      throw new Error(
+        `This repo (${payload.full_name}) can't be imported for now since Campus Cloud is in its initial stage. Only static HTML/CSS/JS and single-frontend repos (with a root index.html or package.json) are supported.`
+      );
+    }
+
     const skipDirs = ["node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "__pycache__/"];
     const skipFiles = /(^|\/)(package-lock\.json|bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|.*\.tsbuildinfo)$/i;
     const binaryExt = /\.(png|jpe?g|gif|webp|ico|exe|zip|tar|gz|pdf|woff2?|ttf|eot|mp4|mp3|pyc)$/i;

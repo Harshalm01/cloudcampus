@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { Award, Check, Copy, Download, ExternalLink, Printer, X } from "lucide-react";
+import { Award, Check, Clapperboard, Copy, Download, ExternalLink, Printer, X } from "lucide-react";
 
 interface QrShareModalProps {
   url: string;
   projectName: string;
   onOpenCertificate?: () => void;
+  onOpenReel?: () => void;
   onClose: () => void;
 }
 
-export function QrShareModal({ url, projectName, onOpenCertificate, onClose }: QrShareModalProps) {
+export function QrShareModal({ url, projectName, onOpenCertificate, onOpenReel, onClose }: QrShareModalProps) {
   const [printKey, setPrintKey] = useState(0);
   const [printing, setPrinting] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -159,6 +160,16 @@ export function QrShareModal({ url, projectName, onOpenCertificate, onClose }: Q
                 className="w-full h-8 mt-2 rounded-lg bg-[#162922] text-[#B9F4D5] hover:bg-[#090B0C] font-mono text-[10px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Award className="w-3 h-3" /> Generate Launch Certificate
+              </button>
+            )}
+
+            {onOpenReel && (
+              <button
+                type="button"
+                onClick={onOpenReel}
+                className="w-full h-8 mt-1.5 rounded-lg bg-[#090B0C] text-[#B9F4D5] hover:bg-[#191D20] font-mono text-[10px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Clapperboard className="w-3 h-3" /> Create Launch Reel Video
               </button>
             )}
 
