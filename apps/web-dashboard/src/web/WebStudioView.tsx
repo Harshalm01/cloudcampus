@@ -143,6 +143,67 @@ export function WebStudioView({
   const [tree, setTree] = useState<StudioTreeNode[]>([]);
   const [tabs, setTabs] = useState<TabState[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
+  const restoredTabsRef = useRef<string | null>(null);
+
+  // Save open tabs & active file per project so switching sidebar tabs never loses your open files
+  useEffect(() => {
+    if (tabs.length === 0 && !activePath) return;
+    try {
+      sessionStorage.setItem(
+        `cc_studio_tabs_${project.id}`,
+        JSON.stringify({
+          paths: tabs.map((t) => t.path),
+          activePath,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [project.id, tabs, activePath]);
+
+  // Restore previously open tabs when returning to Web Studio
+  useEffect(() => {
+    if (restoredTabsRef.current === project.id) return;
+    const allPaths = flattenFilePaths(tree);
+    if (allPaths.length === 0) return;
+    restoredTabsRef.current = project.id;
+    try {
+      const raw = sessionStorage.getItem(`cc_studio_tabs_${project.id}`);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { paths?: string[]; activePath?: string | null };
+      const validPaths = (saved.paths ?? []).filter((p) => allPaths.includes(p));
+      if (validPaths.length === 0) return;
+      Promise.all(
+        validPaths.map(async (p) => {
+          try {
+            const res = await webApi.readFile(project.id, p);
+            return {
+              path: p,
+              name: p.split("/").pop() ?? p,
+              content: res.content,
+              savedContent: res.content,
+              sha256: res.sha256,
+              dirty: false,
+              conflict: false,
+            } as TabState;
+          } catch {
+            return null;
+          }
+        })
+      ).then((loaded) => {
+        const clean = loaded.filter((x): x is TabState => Boolean(x));
+        if (clean.length === 0) return;
+        setTabs(clean);
+        const target =
+          saved.activePath && clean.some((t) => t.path === saved.activePath)
+            ? saved.activePath
+            : clean[0].path;
+        setActivePath(target);
+      });
+    } catch {
+      // ignore malformed storage
+    }
+  }, [project.id, tree]);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [previewOpen, setPreviewOpen] = useState(project.framework === "static");
   const [previewDoc, setPreviewDoc] = useState<string>("");

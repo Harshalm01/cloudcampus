@@ -47,6 +47,7 @@ export function PostgresConsoleView({
   const [error, setError] = useState<string | null>(null);
 
   const [tables, setTables] = useState<{ schema: string; name: string; type: string }[]>([]);
+  const [showSystemTables, setShowSystemTables] = useState(false);
   const [activeTable, setActiveTable] = useState<{ schema: string; name: string } | null>(null);
   const [loadingTables, setLoadingTables] = useState(false);
   const [envPgCandidates, setEnvPgCandidates] = useState<{ key: string; value: string }[]>([]);
@@ -198,22 +199,35 @@ export function PostgresConsoleView({
     [activeProject, selectedId, sql]
   );
 
+  // Filter out Supabase internal schemas (auth, storage, realtime, vault, etc.) and internal cc_* tables
+  const visibleTables = tables.filter((t) =>
+    showSystemTables
+      ? true
+      : t.schema === "public" && !t.name.startsWith("cc_")
+  );
+
   const handleLoadTables = useCallback(
-    async (dbId: string) => {
+    async (dbId: string, autoPickFirst = true) => {
       if (!activeProject) return;
       setLoadingTables(true);
       setError(null);
       try {
         const res = await webApi.pgListTables(activeProject.id, dbId);
         setTables(res.tables);
-        // Auto-select & display rows from the first user table (prefer non-cc_* app tables) like Supabase Table Editor
-        if (res.tables.length > 0) {
-          const preferred =
-            res.tables.find((t) => !t.name.startsWith("cc_")) ?? res.tables[0];
+        if (autoPickFirst && res.tables.length > 0) {
+          const userTables = res.tables.filter(
+            (t) => t.schema === "public" && !t.name.startsWith("cc_")
+          );
+          const preferred = userTables[0] ?? res.tables.find((t) => t.schema === "public") ?? res.tables[0];
           const q = `SELECT * FROM "${preferred.schema}"."${preferred.name}" ORDER BY 1 DESC LIMIT 100;`;
           setActiveTable({ schema: preferred.schema, name: preferred.name });
           setSql(q);
-          handleRunSql(q, dbId);
+          try {
+            const qr = await webApi.pgRunQuery(activeProject.id, dbId, q);
+            setResult(qr);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Query failed.");
+          }
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load tables.");
@@ -221,14 +235,16 @@ export function PostgresConsoleView({
         setLoadingTables(false);
       }
     },
-    [activeProject, handleRunSql]
+    [activeProject]
   );
 
+  // Only load tables when the selected database changes (never re-run on SQL edits!)
   useEffect(() => {
     if (selectedId && pgConfigured) {
-      handleLoadTables(selectedId);
+      handleLoadTables(selectedId, true);
     }
-  }, [selectedId, pgConfigured, handleLoadTables]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, pgConfigured]);
 
   return (
     <div className="space-y-5 max-w-5xl cc-stagger">
@@ -480,7 +496,7 @@ export function PostgresConsoleView({
                     { k: "DATABASE", v: connDetails?.database || activeLink.db_name || "postgres" },
                     { k: "LATENCY", v: connDetails?.latency_ms != null ? `${connDetails.latency_ms} ms` : "Click Ping" },
                     { k: "SECURITY", v: connDetails?.ssl || "TLS / SSL" },
-                    { k: "TABLES", v: `${tables.length} detected` },
+                    { k: "TABLES", v: `${visibleTables.length} app table${visibleTables.length === 1 ? "" : "s"}` },
                   ].map((item) => (
                     <div
                       key={item.k}
@@ -504,26 +520,36 @@ export function PostgresConsoleView({
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
               {/* Tables Sidebar */}
               <div className="rounded-2xl border border-[#303735] bg-[#111416] p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#B9F4D5] inline-flex items-center gap-1.5">
                     <Table2 className="w-3.5 h-3.5" /> Tables
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleLoadTables(selectedId)}
-                    className="p-1 text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
-                    title="Refresh tables"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingTables ? "animate-spin" : ""}`} />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowSystemTables((v) => !v)}
+                      className="text-[9px] font-mono px-1.5 py-0.5 rounded border border-[#303735] text-[#727B77] hover:text-[#B9F4D5] cursor-pointer"
+                      title="Toggle Supabase internal schemas"
+                    >
+                      {showSystemTables ? "App only" : "All"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleLoadTables(selectedId, false)}
+                      className="p-1 text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+                      title="Refresh tables"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingTables ? "animate-spin" : ""}`} />
+                    </button>
+                  </div>
                 </div>
-                {tables.length === 0 ? (
+                {visibleTables.length === 0 ? (
                   <div className="text-[11px] font-mono text-[#727B77] py-2">
-                    {loadingTables ? "Loading..." : "No user tables found."}
+                    {loadingTables ? "Loading..." : "No app tables in public schema."}
                   </div>
                 ) : (
                   <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
-                    {tables.map((t) => {
+                    {visibleTables.map((t) => {
                       const q = `SELECT * FROM "${t.schema}"."${t.name}" ORDER BY 1 DESC LIMIT 100;`;
                       const isSel = activeTable?.schema === t.schema && activeTable?.name === t.name;
                       return (
