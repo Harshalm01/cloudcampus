@@ -120,17 +120,24 @@ function pickEntryFile(paths: string[]): string | null {
     "src/main.tsx",
     "src/main.jsx",
     "index.html",
+    "api/index.py",
     "app.py",
     "main.py",
+    "server.py",
+    "backend/main.py",
+    "backend/app.py",
+    "runner.py",
     "server.js",
     "index.js",
-    "package.json",
-    "README.md",
+    "app.js",
   ];
   for (const p of preferred) {
     if (paths.includes(p)) return p;
   }
-  return paths[0] ?? null;
+  const runnable = paths.find((p) =>
+    /\.(html|tsx|jsx|ts|js|py|go|rs|java|cpp|c|php|rb)$/i.test(p)
+  );
+  return runnable ?? paths[0] ?? null;
 }
 
 export function WebStudioView({
@@ -463,7 +470,9 @@ export function WebStudioView({
     if (activeTab?.dirty) {
       await saveTab(activeTab);
     }
-    if (!activeTab) {
+    const isNonRunnable =
+      !activeTab || /\.(md|txt|gitignore|dockerignore|env|example)$/i.test(activeTab.path);
+    if (isNonRunnable) {
       const entry = pickEntryFile(flattenFilePaths(tree));
       if (entry) {
         await openFile(entry).catch(() => {});

@@ -764,11 +764,31 @@ export const browserWebStore = {
       "src/app.py",
       "backend/main.py",
       "backend/app.py",
+      "backend/index.py",
+      "backend/server.py",
+      "backend/api/index.py",
+      "backend/src/main.py",
     ];
     const allFilePaths = new Set(fileRefs.map((r) => r.file));
     const pyEntry = pyEntryCandidates.find((c) => allFilePaths.has(c));
     const hasVercelJson = allFilePaths.has("vercel.json");
     const isPythonProject = Boolean(pyEntry) && !isRootStaticSite && !allFilePaths.has("vite.config.ts") && !allFilePaths.has("vite.config.js");
+
+    // Fail fast with an honest explanation for local desktop launcher scripts / Docker monorepos
+    const hasRootRunner = allFilePaths.has("runner.py");
+    const hasBackendAndFrontend =
+      Array.from(allFilePaths).some((p) => p.startsWith("backend/")) &&
+      Array.from(allFilePaths).some((p) => p.startsWith("frontend/"));
+    if (hasRootRunner && !isRootStaticSite && !pyEntry) {
+      throw new Error(
+        "This repository uses a local launcher script (runner.py), not a Vercel serverless entrypoint. Vercel requires a WSGI/ASGI entrypoint (app.py, main.py, server.py, or api/index.py)."
+      );
+    }
+    if (hasBackendAndFrontend && allFilePaths.has("Dockerfile") && !pyEntry) {
+      throw new Error(
+        "This repository is a multi-service Docker monorepo (backend/ + frontend/). Vercel cannot deploy it as one function — deploy the frontend or a single-service Python/Node backend separately."
+      );
+    }
 
     if (isPythonProject && pyEntry && !hasVercelJson) {
       const vercelCfg = JSON.stringify(
@@ -784,6 +804,15 @@ export const browserWebStore = {
       const uploadedCfg = await uploadToVercel(cfgBytes);
       fileRefs.push({ file: "vercel.json", sha: uploadedCfg.sha, size: uploadedCfg.size });
       allFilePaths.add("vercel.json");
+
+      // Also provide tool.vercel.entrypoint in pyproject.toml for Vercel CLI 69+
+      if (!allFilePaths.has("pyproject.toml")) {
+        const pyproj = `[project]\nname = "${slug}"\nversion = "0.1.0"\nrequires-python = ">=3.12"\n\n[tool.vercel]\nentrypoint = "${pyEntry}"\n`;
+        const pBytes = new TextEncoder().encode(pyproj);
+        const uploadedP = await uploadToVercel(pBytes);
+        fileRefs.push({ file: "pyproject.toml", sha: uploadedP.sha, size: uploadedP.size });
+        allFilePaths.add("pyproject.toml");
+      }
     }
 
     // Best-effort sync of saved env vars to Vercel before triggering build
