@@ -71,11 +71,9 @@ export function WebModeShell({
     onSectionChange?.(next);
   };
   const [projects, setProjects] = useState<WebProjectItem[]>([]);
-  const [templates, setTemplates] = useState<{ id: string; label: string }[]>([]);
   const [activeProject, setActiveProject] = useState<WebProjectItem | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");
-  const [templateId, setTemplateId] = useState("static");
   const [error, setError] = useState<string | null>(null);
   const zipInputRef = useRef<HTMLInputElement | null>(null);
   const [cartridgeEvent, setCartridgeEvent] = useState<{
@@ -116,13 +114,11 @@ export function WebModeShell({
 
   const loadAll = useCallback(async () => {
     try {
-      const [pRes, tRes, iRes] = await Promise.all([
+      const [pRes, iRes] = await Promise.all([
         webApi.projects(),
-        webApi.templates(),
         webApi.integrations(),
       ]);
       setProjects(pRes.items);
-      setTemplates(tRes.items);
       setIntegrations(iRes);
       if (pRes.items.length > 0 && !activeProject) {
         setActiveProject(pRes.items[0]);
@@ -158,14 +154,14 @@ export function WebModeShell({
     e.preventDefault();
     setError(null);
     try {
-      const created = await webApi.createProject(name.trim(), templateId);
+      const created = await webApi.createProject(name.trim(), "blank");
       setName("");
       setShowCreate(false);
       await loadAll();
       setActiveProject(created);
       setCartridgeEvent({
         title: created.name,
-        subtitle: `template: ${templateId}`,
+        subtitle: "blank workspace",
         badge: "NEW",
         project: created,
       });
@@ -862,32 +858,20 @@ export function WebModeShell({
                     <div className="text-xs font-mono uppercase tracking-wider text-[#80DDB7]">
                       New Cloud Workspace
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs text-[#A4AAA7] mb-1.5">Project Name</label>
-                        <input
-                          required
-                          minLength={2}
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="my-web-site"
-                          className="w-full h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs text-[#A4AAA7] mb-1.5">Template</label>
-                        <select
-                          value={templateId}
-                          onChange={(e) => setTemplateId(e.target.value)}
-                          className="w-full h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
-                        >
-                          {templates.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                    <div>
+                      <label className="block text-xs text-[#A4AAA7] mb-1.5">Project Name</label>
+                      <input
+                        required
+                        minLength={2}
+                        autoFocus
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="my-project"
+                        className="w-full h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
+                      />
+                      <p className="text-[11px] text-[#727B77] mt-1.5">
+                        Starts completely blank — add your own HTML, JS, Vite, React, or Python backend files.
+                      </p>
                     </div>
                     <div className="flex justify-end gap-2">
                       <button

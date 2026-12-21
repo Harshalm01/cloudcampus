@@ -126,9 +126,16 @@ export const browserWebStore = {
       name,
       slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       description: description ?? null,
-      framework: template_id,
-      language: template_id === "fastapi" ? "python" : template_id === "static" ? "html" : "typescript",
-      source_type: "template",
+      framework: template_id || "blank",
+      language:
+        template_id === "fastapi"
+          ? "python"
+          : template_id === "static"
+          ? "html"
+          : template_id === "blank"
+          ? "custom"
+          : "typescript",
+      source_type: template_id === "blank" ? "blank" : "template",
       repo_full_name: null,
       branch: null,
       production_url: null,
@@ -137,7 +144,7 @@ export const browserWebStore = {
       updated_at: now,
     };
     projects.unshift(proj);
-    allFiles[id] = templateFiles(template_id, name);
+    allFiles[id] = template_id === "blank" ? {} : templateFiles(template_id, name);
     writeJson(PROJECTS_KEY, projects);
     writeJson(FILES_KEY, allFiles);
     return proj;

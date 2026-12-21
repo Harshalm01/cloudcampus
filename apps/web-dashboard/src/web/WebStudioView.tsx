@@ -33,20 +33,70 @@ interface TabState {
 }
 
 function inferLang(path: string): string {
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  const name = path.split("/").pop()?.toLowerCase() ?? "";
+  if (name === "dockerfile") return "dockerfile";
+  if (name === "makefile") return "makefile";
+  if (name.startsWith(".env")) return "ini";
+  const ext = name.split(".").pop() ?? "";
   const m: Record<string, string> = {
     html: "html",
+    htm: "html",
     css: "css",
+    scss: "scss",
+    sass: "scss",
+    less: "less",
     js: "javascript",
+    mjs: "javascript",
+    cjs: "javascript",
     jsx: "javascript",
     ts: "typescript",
+    mts: "typescript",
+    cts: "typescript",
     tsx: "typescript",
     json: "json",
+    jsonc: "json",
     py: "python",
-    md: "markdown",
+    pyw: "python",
+    java: "java",
+    c: "c",
+    h: "c",
+    cpp: "cpp",
+    cc: "cpp",
+    cxx: "cpp",
+    hpp: "cpp",
+    cs: "csharp",
+    go: "go",
+    rs: "rust",
+    php: "php",
+    rb: "ruby",
+    kt: "kotlin",
+    kts: "kotlin",
+    swift: "swift",
+    dart: "dart",
+    r: "r",
+    scala: "scala",
+    lua: "lua",
+    pl: "perl",
+    sh: "shell",
+    bash: "shell",
+    zsh: "shell",
+    ps1: "powershell",
+    bat: "bat",
+    cmd: "bat",
+    sql: "sql",
+    graphql: "graphql",
+    gql: "graphql",
+    xml: "xml",
+    svg: "xml",
     yml: "yaml",
     yaml: "yaml",
-    sql: "sql",
+    toml: "ini",
+    ini: "ini",
+    cfg: "ini",
+    md: "markdown",
+    markdown: "markdown",
+    prisma: "sql",
+    txt: "plaintext",
   };
   return m[ext] ?? "plaintext";
 }
@@ -239,12 +289,12 @@ export function WebStudioView({
     try {
       const hasIndex = allPaths.has("index.html");
       if (!hasIndex) {
-        setPreviewDoc(
-          "<html><body style='background:#070709;color:#b8b2a6;font-family:system-ui,sans-serif;padding:2rem;line-height:1.6;'>" +
-            "<h3 style='color:#f5f3ee;margin:0 0 0.5rem;'>No index.html found</h3>" +
-            "<p style='margin:0;font-size:13px;'>Click <strong>Deploy Public</strong> to build and publish this project on Vercel.</p>" +
-            "</body></html>"
-        );
+        if (publicUrl) {
+          setPreviewMode("live");
+        } else {
+          setPreviewOpen(false);
+        }
+        setPreviewDoc("");
         return;
       }
 
