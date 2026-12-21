@@ -34,12 +34,13 @@ declare global {
   interface Window {
     google?: {
       accounts: {
-        id: {
-          initialize: (cfg: {
+        oauth2?: {
+          initTokenClient: (cfg: {
             client_id: string;
-            callback: (res: { credential?: string }) => void;
-          }) => void;
-          renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
+            scope: string;
+            prompt?: string;
+            callback: (res: { access_token?: string; error?: string }) => void;
+          }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
         };
       };
     };
@@ -61,8 +62,7 @@ export function WebAuthGate({ onAuthenticated, onBackHome }: WebAuthGateProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const googleBtnRef = useRef<HTMLDivElement | null>(null);
-  const googleInitRef = useRef<string | null>(null);
+  const tokenClientRef = useRef<{ requestAccessToken: (opts?: { prompt?: string }) => void } | null>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const otpCode = digits.join("");
@@ -92,52 +92,49 @@ export function WebAuthGate({ onAuthenticated, onBackHome }: WebAuthGateProps) {
   }, [resendIn]);
 
   useEffect(() => {
-    if (!googleClientId || !googleBtnRef.current) return;
+    if (!googleClientId) return;
 
-    const initGoogle = () => {
-      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
-      if (googleInitRef.current !== googleClientId) {
-        window.google.accounts.id.initialize({
-          client_id: googleClientId,
-          callback: async (resp) => {
-            if (!resp.credential) return;
-            setError(null);
-            setBusy(true);
-            try {
-              const auth = await webApi.googleSignIn(resp.credential);
-              setStoredToken(auth.token);
-              setStep("verified");
-              window.setTimeout(() => onAuthenticated(auth.username), 480);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Google Sign-In failed.");
-            } finally {
-              setBusy(false);
-            }
-          },
-        });
-        googleInitRef.current = googleClientId;
-      }
-      googleBtnRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: "filled_black",
-        size: "large",
-        shape: "pill",
-        width: 380,
-        text: "continue_with",
+    const initOAuth = () => {
+      if (!window.google?.accounts?.oauth2) return;
+      tokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
+        client_id: googleClientId,
+        scope: "openid email profile",
+        prompt: "select_account",
+        callback: async (resp) => {
+          if (resp.error || !resp.access_token) return;
+          setError(null);
+          setBusy(true);
+          try {
+            const auth = await webApi.googleSignIn("", resp.access_token);
+            setStoredToken(auth.token);
+            setStep("verified");
+            window.setTimeout(() => onAuthenticated(auth.username), 480);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Google Sign-In failed.");
+          } finally {
+            setBusy(false);
+          }
+        },
       });
       setGoogleReady(true);
     };
 
-    if (window.google?.accounts?.id) {
-      initGoogle();
+    if (window.google?.accounts?.oauth2) {
+      initOAuth();
       return;
+    }
+
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener("load", initOAuth);
+      return () => existing.removeEventListener("load", initOAuth);
     }
 
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.defer = true;
-    script.onload = initGoogle;
+    script.onload = initOAuth;
     document.head.appendChild(script);
   }, [googleClientId, onAuthenticated]);
 
@@ -399,34 +396,34 @@ export function WebAuthGate({ onAuthenticated, onBackHome }: WebAuthGateProps) {
               {/* One-Click Google Sign-In */}
               {step === "email" && (
                 <div className="space-y-3">
-                  {googleClientId ? (
-                    <div className="flex flex-col items-center">
-                      <div ref={googleBtnRef} className="min-h-[44px] flex items-center justify-center w-full" />
-                      {!googleReady && (
-                        <div className="text-xs font-mono text-[#727B77] mt-2">
-                          Loading Google Sign-In...
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() =>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!googleClientId) {
                         setGoogleHint(
                           "Google One-Click requires CAMPUSCLOUD_GOOGLE_CLIENT_ID to be configured on the server. Use Email OTP below."
-                        )
+                        );
+                        return;
                       }
-                      className="w-full h-14 px-6 rounded-full border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] hover:bg-[#22272A] active:scale-[0.99] transition-all flex items-center justify-center gap-3 text-base font-semibold text-[#F4F5F2] cursor-pointer"
-                    >
-                      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          fill="#EA4335"
-                          d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"
-                        />
-                      </svg>
-                      Continue with Google
-                    </button>
-                  )}
+                      if (!tokenClientRef.current) {
+                        setGoogleHint("Google Sign-In is still loading — please try again in a second.");
+                        return;
+                      }
+                      setError(null);
+                      setGoogleHint(null);
+                      tokenClientRef.current.requestAccessToken({ prompt: "select_account" });
+                    }}
+                    className="w-full h-14 px-6 rounded-full border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] hover:bg-[#22272A] active:scale-[0.99] transition-all flex items-center justify-center gap-3 text-base font-semibold text-[#F4F5F2] cursor-pointer disabled:opacity-60"
+                  >
+                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                    </svg>
+                    {googleClientId && !googleReady ? "Loading Google..." : "Continue with Google"}
+                  </button>
                   {googleHint && (
                     <div className="p-3.5 rounded-xl bg-[#191D20] border border-[#303735] text-xs text-[#A4AAA7] leading-relaxed">
                       {googleHint}

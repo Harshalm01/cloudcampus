@@ -73,10 +73,10 @@ export const webApi = {
       method: "POST",
       body: JSON.stringify({ email, code, ...(challenge ? { challenge } : {}) }),
     }),
-  googleSignIn: (id_token: string) =>
+  googleSignIn: (id_token: string, access_token?: string) =>
     webFetch<{ token: string; username: string; email: string }>("/api/v1/web/auth/google", {
       method: "POST",
-      body: JSON.stringify({ id_token }),
+      body: JSON.stringify(access_token ? { access_token } : { id_token }),
     }),
   templates: async () =>
     isBrowserWebMode()

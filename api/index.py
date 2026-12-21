@@ -329,21 +329,51 @@ class handler(BaseHTTPRequestHandler):
 
             body = self._read_json()
             id_token = str(body.get("id_token", "")).strip()
-            qs = urllib.parse.urlencode({"id_token": id_token})
-            req = urllib.request.Request(f"https://oauth2.googleapis.com/tokeninfo?{qs}", method="GET")
-            try:
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    info = json.loads(resp.read().decode("utf-8"))
-            except Exception:
-                self._send_json(401, {"detail": {"code": "GOOGLE_TOKEN_INVALID", "message": "Invalid Google ID token."}})
-                return
+            access_token = str(body.get("access_token", "")).strip()
 
-            if info.get("aud") != google_client_id or str(info.get("email_verified")).lower() != "true":
-                self._send_json(
-                    401,
-                    {"detail": {"code": "GOOGLE_TOKEN_UNVERIFIED", "message": "Google account could not be verified."}},
+            if access_token:
+                qs = urllib.parse.urlencode({"access_token": access_token})
+                req = urllib.request.Request(f"https://oauth2.googleapis.com/tokeninfo?{qs}", method="GET")
+                try:
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        token_info = json.loads(resp.read().decode("utf-8"))
+                except Exception:
+                    self._send_json(401, {"detail": {"code": "GOOGLE_TOKEN_INVALID", "message": "Invalid Google access token."}})
+                    return
+                aud_match = token_info.get("aud") == google_client_id or token_info.get("azp") == google_client_id
+                if not aud_match:
+                    self._send_json(401, {"detail": {"code": "GOOGLE_TOKEN_UNVERIFIED", "message": "Google token audience mismatch."}})
+                    return
+                ureq = urllib.request.Request(
+                    "https://www.googleapis.com/oauth2/v3/userinfo",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    method="GET",
                 )
-                return
+                try:
+                    with urllib.request.urlopen(ureq, timeout=10) as resp:
+                        info = json.loads(resp.read().decode("utf-8"))
+                except Exception:
+                    self._send_json(401, {"detail": {"code": "GOOGLE_USERINFO_FAILED", "message": "Failed to fetch Google profile."}})
+                    return
+                if str(info.get("email_verified")).lower() != "true":
+                    self._send_json(401, {"detail": {"code": "GOOGLE_TOKEN_UNVERIFIED", "message": "Google account email is not verified."}})
+                    return
+            else:
+                qs = urllib.parse.urlencode({"id_token": id_token})
+                req = urllib.request.Request(f"https://oauth2.googleapis.com/tokeninfo?{qs}", method="GET")
+                try:
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        info = json.loads(resp.read().decode("utf-8"))
+                except Exception:
+                    self._send_json(401, {"detail": {"code": "GOOGLE_TOKEN_INVALID", "message": "Invalid Google ID token."}})
+                    return
+
+                if info.get("aud") != google_client_id or str(info.get("email_verified")).lower() != "true":
+                    self._send_json(
+                        401,
+                        {"detail": {"code": "GOOGLE_TOKEN_UNVERIFIED", "message": "Google account could not be verified."}},
+                    )
+                    return
 
             email = str(info.get("email", "")).strip().lower()
             name = str(info.get("name") or email.split("@", 1)[0])
