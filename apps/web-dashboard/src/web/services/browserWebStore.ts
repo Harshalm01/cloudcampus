@@ -268,6 +268,66 @@ export const browserWebStore = {
     return { updated: variables.length };
   },
 
+  detectDatabaseUsage: (projectId: string): {
+    usesDb: boolean;
+    detectedKeys: string[];
+    missingKeys: string[];
+    reasons: string[];
+  } => {
+    const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
+    const files = allFiles[projectId] ?? {};
+    const saved = browserWebStore.envVars(projectId).items;
+    const savedKeys = new Set(
+      saved.filter((v) => v.value && v.value.trim().length > 0).map((v) => v.key.trim().toUpperCase())
+    );
+
+    const detected = new Set<string>();
+    const reasons = new Set<string>();
+
+    const envPatterns: { key: string; re: RegExp; label: string }[] = [
+      { key: "DATABASE_URL", re: /\bDATABASE_URL\b/, label: "References DATABASE_URL" },
+      { key: "POSTGRES_URL", re: /\bPOSTGRES_URL\b/, label: "References POSTGRES_URL" },
+      { key: "SUPABASE_URL", re: /\b(?:NEXT_PUBLIC_|VITE_)?SUPABASE_URL\b/, label: "Uses Supabase URL" },
+      { key: "SUPABASE_ANON_KEY", re: /\b(?:NEXT_PUBLIC_|VITE_)?SUPABASE_ANON_KEY\b/, label: "Uses Supabase Anon Key" },
+      { key: "MONGODB_URI", re: /\b(?:MONGODB_URI|MONGO_URL)\b/, label: "References MongoDB URI" },
+      { key: "REDIS_URL", re: /\bREDIS_URL\b/, label: "References Redis URL" },
+    ];
+
+    const libPatterns: { defaultKey: string; re: RegExp; label: string }[] = [
+      { defaultKey: "DATABASE_URL", re: /\b(psycopg2|pg8000|asyncpg|sqlalchemy|prisma|postgresql:\/\/|postgres:\/\/)\b/i, label: "PostgreSQL / ORM dependency detected" },
+      { defaultKey: "SUPABASE_URL", re: /@supabase\/supabase-js|\bsupabase_py\b|\bcreateClient\s*\(\s*.*supabase/i, label: "Supabase client detected" },
+      { defaultKey: "MONGODB_URI", re: /\b(mongoose|pymongo|mongodb:\/\/|mongodb\+srv:\/\/)\b/i, label: "MongoDB driver detected" },
+    ];
+
+    const textExts = /\.(py|js|jsx|ts|tsx|mjs|cjs|json|toml|txt|yml|yaml|sql|prisma|env\.example)$/i;
+    for (const [path, content] of Object.entries(files)) {
+      if (!textExts.test(path) || typeof content !== "string") continue;
+      for (const ep of envPatterns) {
+        if (ep.re.test(content)) {
+          detected.add(ep.key);
+          reasons.add(`${ep.label} (${path})`);
+        }
+      }
+      for (const lp of libPatterns) {
+        if (lp.re.test(content)) {
+          if (detected.size === 0 || !detected.has(lp.defaultKey)) {
+            detected.add(lp.defaultKey);
+          }
+          reasons.add(`${lp.label} (${path})`);
+        }
+      }
+    }
+
+    const detectedKeys = Array.from(detected);
+    const missingKeys = detectedKeys.filter((k) => !savedKeys.has(k));
+    return {
+      usesDb: detectedKeys.length > 0,
+      detectedKeys,
+      missingKeys,
+      reasons: Array.from(reasons).slice(0, 5),
+    };
+  },
+
   databases: (projectId: string) => {
     const map = readJson<Record<string, { id: string; provider: string; label: string; status: string }[]>>(DBS_KEY, {});
     return { items: map[projectId] ?? [] };
@@ -384,38 +444,25 @@ export const browserWebStore = {
         .filter((e) => e.type === "blob" && !e.path.includes("/"))
         .map((e) => e.path.toLowerCase())
     );
-    const rootDirs = new Set(
-      allEntries
-        .filter((e) => e.type === "tree" && !e.path.includes("/"))
-        .map((e) => e.path.toLowerCase())
-    );
     const hasRootIndex =
       rootFiles.has("index.html") ||
       allEntries.some((e) => e.type === "blob" && e.path.toLowerCase() === "public/index.html");
     const hasRootPkg = rootFiles.has("package.json");
-    const backendMarkers = [
-      "dockerfile",
-      "docker-compose.yml",
-      "docker-compose.yaml",
+    const hasPythonBackend = [
       "requirements.txt",
       "pyproject.toml",
-      "manage.py",
       "app.py",
       "main.py",
       "server.py",
       "wsgi.py",
       "asgi.py",
-      "pom.xml",
-      "build.gradle",
-      "go.mod",
-      "cargo.toml",
-    ];
-    const hasBackendMarker = backendMarkers.some((f) => rootFiles.has(f));
-    const isMonorepo = rootDirs.has("backend") && rootDirs.has("frontend");
+    ].some((f) => rootFiles.has(f)) || allEntries.some((e) => /^(api|src|app|backend)\/(index|app|main|server)\.py$/i.test(e.path));
+    const unsupportedMarkers = ["pom.xml", "build.gradle", "go.mod", "cargo.toml"];
+    const hasUnsupported = unsupportedMarkers.some((f) => rootFiles.has(f));
 
-    if (hasBackendMarker || isMonorepo || (!hasRootIndex && !hasRootPkg)) {
+    if (hasUnsupported || (!hasRootIndex && !hasRootPkg && !hasPythonBackend)) {
       throw new Error(
-        `This repo (${payload.full_name}) can't be imported for now since Campus Cloud is in its initial stage. Only static HTML/CSS/JS and single-frontend repos (with a root index.html or package.json) are supported.`
+        `This repo (${payload.full_name}) can't be imported for now. Supported stacks: Static HTML/CSS/JS, Vite/React/Next frontend, Node.js, and Python (FastAPI/Flask) backends.`
       );
     }
 
@@ -695,6 +742,52 @@ export const browserWebStore = {
       .replace(/^-+|-+$/g, "")
       .slice(0, 60) || "campuscloud-app";
 
+    // Auto-detect Python backend entrypoint and inject vercel.json if missing
+    const pyEntryCandidates = [
+      "api/index.py",
+      "api/app.py",
+      "api/main.py",
+      "app.py",
+      "main.py",
+      "server.py",
+      "index.py",
+      "wsgi.py",
+      "asgi.py",
+      "src/main.py",
+      "src/app.py",
+      "backend/main.py",
+      "backend/app.py",
+    ];
+    const allFilePaths = new Set(fileRefs.map((r) => r.file));
+    const pyEntry = pyEntryCandidates.find((c) => allFilePaths.has(c));
+    const hasVercelJson = allFilePaths.has("vercel.json");
+    const isPythonProject = Boolean(pyEntry) && !isRootStaticSite && !allFilePaths.has("vite.config.ts") && !allFilePaths.has("vite.config.js");
+
+    if (isPythonProject && pyEntry && !hasVercelJson) {
+      const vercelCfg = JSON.stringify(
+        {
+          version: 2,
+          builds: [{ src: pyEntry, use: "@vercel/python" }],
+          routes: [{ src: "/(.*)", dest: pyEntry }],
+        },
+        null,
+        2
+      );
+      const cfgBytes = new TextEncoder().encode(vercelCfg);
+      const uploadedCfg = await uploadToVercel(cfgBytes);
+      fileRefs.push({ file: "vercel.json", sha: uploadedCfg.sha, size: uploadedCfg.size });
+      allFilePaths.add("vercel.json");
+    }
+
+    // Best-effort sync of saved env vars to Vercel before triggering build
+    if (browserWebStore.envVars(projectId).items.length > 0) {
+      try {
+        await browserWebStore.syncEnvToVercel(projectId, slug);
+      } catch {
+        // Project may not exist yet on first deploy — will retry right after creation
+      }
+    }
+
     const payload: Record<string, unknown> = {
       name: slug,
       files: fileRefs,
@@ -705,6 +798,10 @@ export const browserWebStore = {
         buildCommand: "",
         installCommand: "",
         outputDirectory: ".",
+      };
+    } else if (isPythonProject) {
+      payload.projectSettings = {
+        framework: null,
       };
     }
     if (target === "production") {

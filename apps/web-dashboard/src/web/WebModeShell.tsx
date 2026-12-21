@@ -22,7 +22,6 @@ import {
   Rocket,
   Search,
   Settings,
-  Trash2,
   Upload,
 } from "lucide-react";
 import { CampusCloudLogoMark } from "../public/PublicLayout";
@@ -39,6 +38,8 @@ import { GitHubHeatmap } from "./components/GitHubHeatmap";
 import { DeveloperCardBuilder } from "./components/DeveloperCardBuilder";
 import { CartridgeInsertOverlay } from "./components/CartridgeInsertOverlay";
 import { DiscEtchOverlay } from "./components/DiscEtchOverlay";
+import { PostgresConsoleView } from "./components/PostgresConsoleView";
+import { AdminUsersCard } from "./components/AdminUsersCard";
 
 export type WebSection =
   | "overview"
@@ -112,8 +113,6 @@ export function WebModeShell({
   >([]);
   const [depLogs, setDepLogs] = useState<string[]>([]);
   const [dbLinks, setDbLinks] = useState<{ id: string; provider: string; label: string; status: string }[]>([]);
-  const [dbLabel, setDbLabel] = useState("");
-  const [dbConn, setDbConn] = useState("");
 
   const loadAll = useCallback(async () => {
     try {
@@ -143,15 +142,15 @@ export function WebModeShell({
       webApi
         .githubRepos(ghQuery)
         .then((r) => setGhRepos(r.items))
-        .catch(() => {})
+        .catch(() => { })
         .finally(() => setLoadingRepos(false));
     }
     if (!activeProject) return;
     if (section === "deployments") {
-      webApi.deployments(activeProject.id).then((r) => setDeployments(r.items)).catch(() => {});
+      webApi.deployments(activeProject.id).then((r) => setDeployments(r.items)).catch(() => { });
     }
     if (section === "databases") {
-      webApi.databases(activeProject.id).then((r) => setDbLinks(r.items)).catch(() => {});
+      webApi.databases(activeProject.id).then((r) => setDbLinks(r.items)).catch(() => { });
     }
   }, [section, activeProject, integrations?.github.connected, ghRepos.length, loadingRepos, ghQuery]);
 
@@ -197,31 +196,31 @@ export function WebModeShell({
     group: string;
     items: { id: WebSection; label: string; icon: typeof Cloud }[];
   }[] = [
-    {
-      group: "WORKSPACE",
-      items: [
-        { id: "overview", label: "Overview", icon: Cloud },
-        { id: "projects", label: "My Projects", icon: FolderGit2 },
-        { id: "studio", label: "Web Studio", icon: Code2 },
-      ],
-    },
-    {
-      group: "CLOUD & GIT",
-      items: [
-        { id: "github", label: "GitHub", icon: GitBranch },
-        { id: "deployments", label: "Deployments", icon: Rocket },
-      ],
-    },
-    {
-      group: "RESOURCES",
-      items: [
-        { id: "databases", label: "Databases", icon: Database },
-        { id: "domains", label: "Domains", icon: Globe },
-        { id: "integrations", label: "Integrations", icon: KeyRound },
-        { id: "settings", label: "Settings", icon: Settings },
-      ],
-    },
-  ];
+      {
+        group: "WORKSPACE",
+        items: [
+          { id: "overview", label: "Overview", icon: Cloud },
+          { id: "projects", label: "My Projects", icon: FolderGit2 },
+          { id: "studio", label: "Web Studio", icon: Code2 },
+        ],
+      },
+      {
+        group: "CLOUD & GIT",
+        items: [
+          { id: "github", label: "GitHub", icon: GitBranch },
+          { id: "deployments", label: "Deployments", icon: Rocket },
+        ],
+      },
+      {
+        group: "RESOURCES",
+        items: [
+          { id: "databases", label: "Databases", icon: Database },
+          { id: "domains", label: "Domains", icon: Globe },
+          { id: "integrations", label: "Integrations", icon: KeyRound },
+          { id: "settings", label: "Settings", icon: Settings },
+        ],
+      },
+    ];
   const navItems = navGroups.flatMap((g) => g.items);
 
   const initials = username
@@ -344,9 +343,8 @@ export function WebModeShell({
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Left Navigation Sidebar (Collapsible Icon Rail) */}
         <aside
-          className={`${
-            sidebarCollapsed ? "w-16" : "w-60"
-          } h-full bg-[#0D1012] border-r border-[#303735]/80 flex flex-col justify-between shrink-0 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] relative z-20`}
+          className={`${sidebarCollapsed ? "w-16" : "w-60"
+            } h-full bg-[#0D1012] border-r border-[#303735]/80 flex flex-col justify-between shrink-0 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] relative z-20`}
         >
           <nav className={`${sidebarCollapsed ? "p-2 space-y-3" : "p-3 space-y-5"} overflow-y-auto overflow-x-visible`}>
             {navGroups.map((grp) => (
@@ -364,13 +362,11 @@ export function WebModeShell({
                       key={item.id}
                       onClick={() => setSection(item.id)}
                       title={sidebarCollapsed ? item.label : undefined}
-                      className={`group relative w-full h-9 rounded-lg flex items-center ${
-                        sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3"
-                      } text-[13px] transition-all duration-150 cursor-pointer ${
-                        active
+                      className={`group relative w-full h-9 rounded-lg flex items-center ${sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3"
+                        } text-[13px] transition-all duration-150 cursor-pointer ${active
                           ? "bg-[#162922] text-[#B9F4D5] border border-[#80DDB7]/30 font-medium"
                           : "text-[#A4AAA7] hover:text-[#F4F5F2] hover:bg-[#191D20] border border-transparent"
-                      }`}
+                        }`}
                     >
                       <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#B9F4D5]" : "text-[#727B77]"}`} />
                       {!sidebarCollapsed && <span>{item.label}</span>}
@@ -402,16 +398,14 @@ export function WebModeShell({
             )}
 
             <div
-              className={`rounded-xl border border-[#303735] bg-[#111416] flex items-center ${
-                sidebarCollapsed ? "flex-col gap-2 p-1.5" : "justify-between gap-2 p-2.5"
-              }`}
+              className={`rounded-xl border border-[#303735] bg-[#111416] flex items-center ${sidebarCollapsed ? "flex-col gap-2 p-1.5" : "justify-between gap-2 p-2.5"
+                }`}
             >
               <button
                 type="button"
                 onClick={() => setSection("settings")}
-                className={`flex items-center cursor-pointer group ${
-                  sidebarCollapsed ? "justify-center" : "gap-2.5 min-w-0 flex-1 text-left"
-                }`}
+                className={`flex items-center cursor-pointer group ${sidebarCollapsed ? "justify-center" : "gap-2.5 min-w-0 flex-1 text-left"
+                  }`}
                 title="Open Account Settings"
               >
                 <div className="w-8 h-8 rounded-full bg-[#162922] border border-[#80DDB7]/40 flex items-center justify-center text-xs font-bold text-[#B9F4D5] shrink-0">
@@ -1217,86 +1211,10 @@ export function WebModeShell({
             )}
 
             {section === "databases" && (
-              <div className="space-y-5 max-w-3xl cc-stagger">
-                <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5">
-                  <h2 className="font-display text-xl font-bold text-[#F4F5F2]">Databases</h2>
-                  <p className="text-xs text-[#A4AAA7] mt-0.5">
-                    Attach external PostgreSQL or cloud database connection strings (encrypted at rest).
-                  </p>
-                </div>
-
-                {!activeProject ? (
-                  <div className="rounded-2xl border border-[#303735] bg-[#111416] p-6 text-xs text-[#A4AAA7]">
-                    Select a project first to attach and manage external database connections.
-                  </div>
-                ) : (
-                  <>
-                    <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3">
-                      <div className="text-xs font-semibold text-[#F4F5F2]">
-                        Connect External Database for <span className="font-mono text-[#B9F4D5]">{activeProject.name}</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <input
-                          value={dbLabel}
-                          onChange={(e) => setDbLabel(e.target.value)}
-                          placeholder="Label (e.g. Supabase Prod)"
-                          className="h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
-                        />
-                        <input
-                          value={dbConn}
-                          onChange={(e) => setDbConn(e.target.value)}
-                          placeholder="postgresql://user:pass@host:5432/db"
-                          className="h-9 px-3 rounded-lg bg-[#090B0C] border border-[#303735] font-mono text-xs text-[#F4F5F2] placeholder:text-[#727B77] focus:outline-none focus:border-[#B9F4D5]"
-                        />
-                      </div>
-                      <button
-                        onClick={async () => {
-                          if (!dbLabel.trim() || !dbConn.trim()) return;
-                          await webApi.addDatabase(activeProject.id, {
-                            provider: "postgres",
-                            label: dbLabel,
-                            connection_string: dbConn,
-                          });
-                          setDbLabel("");
-                          setDbConn("");
-                          setDbLinks((await webApi.databases(activeProject.id)).items);
-                        }}
-                        className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] text-xs font-semibold hover:bg-[#80DDB7] transition-colors cursor-pointer"
-                      >
-                        Save Connection
-                      </button>
-                    </div>
-
-                    <div className="rounded-2xl border border-[#303735] bg-[#111416] divide-y divide-[#303735]/80">
-                      {dbLinks.length === 0 ? (
-                        <div className="p-6 text-center text-xs text-[#727B77]">
-                          No external databases connected to this workspace yet.
-                        </div>
-                      ) : (
-                        dbLinks.map((d) => (
-                          <div key={d.id} className="p-4 flex items-center justify-between text-xs">
-                            <div>
-                              <div className="font-medium text-[#F4F5F2]">{d.label}</div>
-                              <div className="font-mono text-[10px] text-[#80DDB7] mt-0.5">
-                                {d.provider} · {d.status}
-                              </div>
-                            </div>
-                            <button
-                              onClick={async () => {
-                                await webApi.deleteDatabase(activeProject.id, d.id);
-                                setDbLinks((await webApi.databases(activeProject.id)).items);
-                              }}
-                              className="p-2 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#5B212A] hover:bg-[#2B171B] text-[#727B77] hover:text-[#FCA5A5] transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
+              <PostgresConsoleView
+                activeProject={activeProject}
+                projects={projects}
+              />
             )}
 
             {section === "domains" && (
@@ -1680,11 +1598,10 @@ export function WebModeShell({
                         key={t.id}
                         type="button"
                         onClick={() => chooseTheme(t.id)}
-                        className={`p-3 rounded-xl border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
-                          accentTheme === t.id
+                        className={`p-3 rounded-xl border flex items-center gap-2.5 text-left transition-all cursor-pointer ${accentTheme === t.id
                             ? "border-[#B9F4D5] bg-[#162922]"
                             : "border-[#303735] bg-[#191D20] hover:border-[#727B77]"
-                        }`}
+                          }`}
                       >
                         <span
                           className="w-4 h-4 rounded-full shrink-0 border border-white/20"
@@ -1711,6 +1628,9 @@ export function WebModeShell({
                     .filter((p) => p.production_url || p.preview_url)
                     .map((p) => ({ name: p.name, url: p.production_url ?? p.preview_url ?? "" }))}
                 />
+
+                {/* Admin-Only Active Users List (from Supabase cc_users) */}
+                <AdminUsersCard />
 
                 {/* Connected Integrations Summary */}
                 <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3 cc-card-lift">

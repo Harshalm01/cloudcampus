@@ -23,6 +23,13 @@ from email.message import EmailMessage
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
 
+try:
+    from . import db as pg_db
+except ImportError:
+    import db as pg_db  # type: ignore
+
+_DB_LINK_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/databases(?:/([^/]+))?(?:/(test|tables|query))?$")
+
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _OTP_TTL_SECONDS = 600  # 10 minutes
 _SESSION_TTL_SECONDS = 7 * 24 * 3600  # 7 days
@@ -189,11 +196,77 @@ class handler(BaseHTTPRequestHandler):
             return auth[7:].strip()
         return self._cookies().get("campuscloud_session")
 
+    def _require_user(self) -> str | None:
+        tok = self._extract_session_token()
+        data = _verify_token(tok) if tok else None
+        if not data:
+            self._send_json(401, {"detail": {"code": "UNAUTHORIZED", "message": "Sign in required."}})
+            return None
+        return str(data.get("sub") or data.get("email") or "").strip().lower() or None
+
     def _path(self) -> str:
         return urllib.parse.urlparse(self.path).path.rstrip("/")
 
     def do_GET(self) -> None:
         path = self._path()
+        if path == "/api/v1/web/db/status":
+            self._send_json(200, {"configured": bool(pg_db.get_database_url())})
+            return
+
+        if path == "/api/v1/web/admin/users":
+            owner = self._require_user()
+            if not owner:
+                return
+            admins_raw = os.environ.get("CAMPUSCLOUD_ADMIN_EMAILS", "harshalmehta1128@gmail.com")
+            admins = {e.strip().lower() for e in admins_raw.split(",") if e.strip()}
+            if owner not in admins:
+                self._send_json(403, {"detail": {"code": "FORBIDDEN", "message": "Admin access required."}})
+                return
+            if not pg_db.get_database_url():
+                self._send_json(200, {"is_admin": True, "db_enabled": False, "total_users": 0, "users": []})
+                return
+            try:
+                users = pg_db.list_all_users()
+                self._send_json(200, {"is_admin": True, "db_enabled": True, "total_users": len(users), "users": users})
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
+        if path == "/api/v1/web/cloud/state":
+            owner = self._require_user()
+            if not owner:
+                return
+            if not pg_db.get_database_url():
+                self._send_json(200, {"db_enabled": False, "projects": [], "integrations": None})
+                return
+            try:
+                self._send_json(200, pg_db.fetch_cloud_state(owner))
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
+        m_db = _DB_LINK_RE.match(path)
+        if m_db:
+            owner = self._require_user()
+            if not owner:
+                return
+            project_id, db_id, action = m_db.group(1), m_db.group(2), m_db.group(3)
+            try:
+                if not db_id:
+                    items = pg_db.list_db_links(owner, project_id)
+                    self._send_json(200, {"items": items})
+                    return
+                if action == "tables":
+                    conn_url = pg_db.get_db_link_url(owner, project_id, db_id)
+                    self._send_json(200, pg_db.list_pg_tables(conn_url))
+                    return
+            except LookupError as exc:
+                self._send_json(404, {"detail": {"code": "NOT_FOUND", "message": str(exc)}})
+                return
+            except Exception as exc:
+                self._send_json(400, {"detail": {"code": "PG_ERROR", "message": str(exc)}})
+                return
+
         if path == "/api/v1/web/auth/config":
             google_id = os.environ.get("CAMPUSCLOUD_GOOGLE_CLIENT_ID", "").strip() or None
             smtp_host = os.environ.get("CAMPUSCLOUD_SMTP_HOST", "").strip()
@@ -243,8 +316,71 @@ class handler(BaseHTTPRequestHandler):
 
         self._send_json(404, {"detail": {"code": "NOT_FOUND", "message": f"No handler for {path}"}})
 
+    def do_DELETE(self) -> None:
+        path = self._path()
+        m_db = _DB_LINK_RE.match(path)
+        if m_db and m_db.group(2) and not m_db.group(3):
+            owner = self._require_user()
+            if not owner:
+                return
+            try:
+                pg_db.delete_db_link(owner, m_db.group(1), m_db.group(2))
+                self._send_json(200, {"deleted": m_db.group(2)})
+            except Exception as exc:
+                self._send_json(400, {"detail": {"code": "PG_ERROR", "message": str(exc)}})
+            return
+        self._send_json(404, {"detail": {"code": "NOT_FOUND", "message": f"No handler for {path}"}})
+
     def do_POST(self) -> None:
         path = self._path()
+
+        if path == "/api/v1/web/cloud/sync":
+            owner = self._require_user()
+            if not owner:
+                return
+            if not pg_db.get_database_url():
+                self._send_json(200, {"ok": False, "db_enabled": False})
+                return
+            try:
+                res = pg_db.sync_cloud_state(owner, self._read_json())
+                self._send_json(200, res)
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
+        m_db = _DB_LINK_RE.match(path)
+        if m_db:
+            owner = self._require_user()
+            if not owner:
+                return
+            project_id, db_id, action = m_db.group(1), m_db.group(2), m_db.group(3)
+            body = self._read_json()
+            try:
+                if not db_id:
+                    label = str(body.get("label") or "").strip()
+                    conn_url = str(body.get("connection_string") or "").strip()
+                    provider = str(body.get("provider") or "postgres").strip()
+                    if not label or not conn_url:
+                        self._send_json(400, {"detail": {"code": "INVALID_INPUT", "message": "Label and PostgreSQL URL are required."}})
+                        return
+                    item = pg_db.save_db_link(owner, project_id, label, conn_url, provider)
+                    self._send_json(200, item)
+                    return
+                if action == "test":
+                    conn_url = pg_db.get_db_link_url(owner, project_id, db_id)
+                    self._send_json(200, pg_db.test_pg_connection(conn_url))
+                    return
+                if action == "query":
+                    conn_url = pg_db.get_db_link_url(owner, project_id, db_id)
+                    sql = str(body.get("sql") or "")
+                    self._send_json(200, pg_db.run_pg_query(conn_url, sql))
+                    return
+            except LookupError as exc:
+                self._send_json(404, {"detail": {"code": "NOT_FOUND", "message": str(exc)}})
+                return
+            except Exception as exc:
+                self._send_json(400, {"detail": {"code": "PG_ERROR", "message": str(exc)}})
+                return
 
         if path == "/api/v1/auth/logout":
             clear = "campuscloud_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
@@ -303,6 +439,10 @@ class handler(BaseHTTPRequestHandler):
                 return
 
             name = email.split("@", 1)[0]
+            try:
+                pg_db.record_user_login(email, name, "otp")
+            except Exception:
+                pass
             token, expires_at = _issue_session(email, name)
             session_cookie = f"campuscloud_session={token}; Path=/; Max-Age={_SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax; Secure"
             clear_otp = "cc_otp_challenge=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
@@ -377,6 +517,10 @@ class handler(BaseHTTPRequestHandler):
 
             email = str(info.get("email", "")).strip().lower()
             name = str(info.get("name") or email.split("@", 1)[0])
+            try:
+                pg_db.record_user_login(email, name, "google")
+            except Exception:
+                pass
             token, expires_at = _issue_session(email, name)
             session_cookie = f"campuscloud_session={token}; Path=/; Max-Age={_SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax; Secure"
             self._send_json(

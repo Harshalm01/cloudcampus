@@ -17,6 +17,8 @@ import { WhiteboardDrawer } from "./components/WhiteboardDrawer";
 import { PneumaticPushOverlay } from "./components/PneumaticPushOverlay";
 import { LaunchBreakerModal } from "./components/LaunchBreakerModal";
 import { LaunchReelModal } from "./components/LaunchReelModal";
+import { DbEnvGateModal } from "./components/DbEnvGateModal";
+import { browserWebStore, isBrowserWebMode } from "./services/browserWebStore";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -123,6 +125,7 @@ export function WebStudioView({
   const [qrOpen, setQrOpen] = useState(false);
   const [certOpen, setCertOpen] = useState(false);
   const [reelOpen, setReelOpen] = useState(false);
+  const [dbGate, setDbGate] = useState<{ missingKeys: string[]; reasons: string[] } | null>(null);
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "sketch" | null>(null);
@@ -565,6 +568,13 @@ export function WebStudioView({
               setCustomSiteName(
                 project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
               );
+              if (isBrowserWebMode()) {
+                const scan = browserWebStore.detectDatabaseUsage(project.id);
+                if (scan.usesDb && scan.missingKeys.length > 0) {
+                  setDbGate({ missingKeys: scan.missingKeys, reasons: scan.reasons });
+                  return;
+                }
+              }
               setDeployPromptOpen((v) => !v);
             }}
             disabled={deploying}
@@ -676,6 +686,36 @@ export function WebStudioView({
             </div>
           )}
         </div>
+      )}
+
+      {dbGate && (
+        <DbEnvGateModal
+          projectName={project.name}
+          missingKeys={dbGate.missingKeys}
+          reasons={dbGate.reasons}
+          onSaveAndContinue={async (entries) => {
+            const existing = (await webApi.envVars(project.id).catch(() => ({ items: [] }))).items;
+            const merged = [...existing];
+            for (const entry of entries) {
+              const idx = merged.findIndex((e) => e.key.toUpperCase() === entry.key.toUpperCase());
+              if (idx >= 0) {
+                merged[idx] = { key: entry.key, value: entry.value, is_secret: true };
+              } else {
+                merged.push({ key: entry.key, value: entry.value, is_secret: true });
+              }
+            }
+            await webApi.saveEnvVars(project.id, merged);
+            setEnvVars(merged);
+            try {
+              await webApi.syncEnvToVercel(project.id, customSiteName || project.name);
+            } catch {
+              // If project does not exist on Vercel yet, deploy() will retry syncing
+            }
+            setDbGate(null);
+            setDeployPromptOpen(true);
+          }}
+          onCancel={() => setDbGate(null)}
+        />
       )}
 
       {deployPromptOpen && (
@@ -1175,6 +1215,13 @@ export function WebStudioView({
             setCustomSiteName(
               project.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
             );
+            if (isBrowserWebMode()) {
+              const scan = browserWebStore.detectDatabaseUsage(project.id);
+              if (scan.usesDb && scan.missingKeys.length > 0) {
+                setDbGate({ missingKeys: scan.missingKeys, reasons: scan.reasons });
+                return;
+              }
+            }
             setDeployPromptOpen(true);
           }}
           onClose={() => setContextMenu(null)}

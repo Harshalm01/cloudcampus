@@ -214,6 +214,92 @@ export const webApi = {
         ),
   syncEnvToVercel: async (projectId: string, projectNameOverride?: string) =>
     browserWebStore.syncEnvToVercel(projectId, projectNameOverride),
+  pgStatus: async () =>
+    webFetch<{ configured: boolean }>("/api/v1/web/db/status"),
+  adminUsers: async () =>
+    webFetch<{
+      is_admin: boolean;
+      db_enabled: boolean;
+      total_users: number;
+      users: {
+        email: string;
+        name: string;
+        auth_provider: string;
+        login_count: number;
+        first_seen_at: string;
+        last_seen_at: string;
+      }[];
+    }>("/api/v1/web/admin/users"),
+  pgCloudState: async () =>
+    webFetch<{
+      db_enabled: boolean;
+      projects: WebProjectItem[];
+      integrations: {
+        github: { connected: boolean; account_label: string | null; token?: string };
+        vercel: { connected: boolean; account_label: string | null; token?: string };
+      } | null;
+    }>("/api/v1/web/cloud/state"),
+  pgCloudSync: async (payload: {
+    projects: WebProjectItem[];
+    integrations: {
+      github: { connected: boolean; account_label: string | null; token?: string };
+      vercel: { connected: boolean; account_label: string | null; token?: string };
+    };
+  }) =>
+    webFetch<{ ok: boolean; synced_projects?: number; db_enabled?: boolean }>(
+      "/api/v1/web/cloud/sync",
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+  pgListLinks: async (projectId: string) =>
+    webFetch<{
+      items: {
+        id: string;
+        provider: string;
+        label: string;
+        host_preview?: string;
+        db_name?: string;
+        status: string;
+      }[];
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/databases`),
+  pgAddLink: async (projectId: string, payload: { provider: string; label: string; connection_string: string }) =>
+    webFetch<{
+      id: string;
+      provider: string;
+      label: string;
+      host_preview?: string;
+      db_name?: string;
+      status: string;
+      version?: string;
+      latency_ms?: number;
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/databases`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  pgDeleteLink: async (projectId: string, dbLinkId: string) =>
+    webFetch<{ deleted: string }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbLinkId)}`,
+      { method: "DELETE" }
+    ),
+  pgTestLink: async (projectId: string, dbLinkId: string) =>
+    webFetch<{ ok: boolean; version: string; latency_ms: number; host: string; database: string }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbLinkId)}/test`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+  pgListTables: async (projectId: string, dbLinkId: string) =>
+    webFetch<{ tables: { schema: string; name: string; type: string }[] }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbLinkId)}/tables`
+    ),
+  pgRunQuery: async (projectId: string, dbLinkId: string, sql: string) =>
+    webFetch<{
+      columns: string[];
+      rows: unknown[][];
+      row_count: number;
+      truncated?: boolean;
+      duration_ms: number;
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbLinkId)}/query`, {
+      method: "POST",
+      body: JSON.stringify({ sql }),
+    }),
   deploy: async (projectId: string, target: "production" | "preview" = "production", customName?: string) =>
     isBrowserWebMode()
       ? browserWebStore.deploy(projectId, target, customName)
