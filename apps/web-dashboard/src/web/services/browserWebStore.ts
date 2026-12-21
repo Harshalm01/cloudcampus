@@ -779,8 +779,9 @@ export const browserWebStore = {
     const frontendHtml = Array.from(allFilePaths).find((p) => /^frontend\/(public\/)?index\.html$/i.test(p));
     const hasFrontendDir = Array.from(allFilePaths).some((p) => p.startsWith("frontend/"));
 
-    if (!isRootStaticSite && !allFilePaths.has("package.json") && hasFrontendDir && !pyEntry) {
-      // Promote frontend/* files to root so Vercel deploys the static/Vite frontend cleanly
+    // Always promote frontend/* files to root when no root index.html/package.json exists
+    // so CSS, JS, images, and multi-page HTML files resolve at /styles.css, /logo.png, etc.
+    if (!isRootStaticSite && !allFilePaths.has("package.json") && hasFrontendDir) {
       for (const ref of [...fileRefs]) {
         if (ref.file.startsWith("frontend/")) {
           const stripped = ref.file.slice("frontend/".length);
@@ -793,11 +794,12 @@ export const browserWebStore = {
     }
 
     if (isPythonProject && pyEntry && !hasVercelJson) {
-      const routes: { src: string; dest: string }[] = [];
+      const routes: Record<string, unknown>[] = [];
       const builds: { src: string; use: string }[] = [{ src: pyEntry, use: "@vercel/python" }];
       if (frontendHtml) {
         routes.push({ src: "/api/(.*)", dest: pyEntry });
-        routes.push({ src: "/(.*)", dest: `/${frontendHtml}` });
+        routes.push({ handle: "filesystem" });
+        routes.push({ src: "/(.*)", dest: "/index.html" });
       } else {
         routes.push({ src: "/(.*)", dest: pyEntry });
       }
@@ -819,7 +821,10 @@ export const browserWebStore = {
       const vercelCfg = JSON.stringify(
         {
           version: 2,
-          routes: [{ src: "/(.*)", dest: frontendHtml ? `/${frontendHtml}` : "/frontend/index.html" }],
+          routes: [
+            { handle: "filesystem" },
+            { src: "/(.*)", dest: "/index.html" },
+          ],
         },
         null,
         2
