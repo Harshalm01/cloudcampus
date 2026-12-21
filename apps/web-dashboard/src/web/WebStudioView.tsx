@@ -497,7 +497,11 @@ export function WebStudioView({
       setDeployLogs((prev) => [...prev, `[${stamp()}] Uploading workspace files to Vercel API...`]);
       const dep = await webApi.deploy(project.id, "production", chosenName || undefined);
       setDeployStatus(dep.status);
-      if (dep.url) setPublicUrl(dep.url);
+      if (dep.status === "ready" && dep.url) {
+        setPublicUrl(dep.url);
+      } else if (dep.status === "error" || dep.status === "canceled") {
+        setPublicUrl(null);
+      }
       setDeployMsg(`Vercel status: ${dep.status}`);
       setDeployLogs((prev) => [
         ...prev,
@@ -510,7 +514,9 @@ export function WebStudioView({
         try {
           const ref = await webApi.refreshDeployment(dep.id);
           setDeployStatus(ref.status);
-          if (ref.url) setPublicUrl(ref.url);
+          if (ref.status === "ready" && ref.url) {
+            setPublicUrl(ref.url);
+          }
           setDeployMsg(`Vercel status: ${ref.status}`);
           if (ref.logs && ref.logs.length > 0) {
             setDeployLogs(ref.logs);
@@ -523,14 +529,19 @@ export function WebStudioView({
             if (ref.status === "ready") {
               setDeployMsg("Public deployment ready");
               setConfettiActive(true);
-              const finalUrl = ref.url || dep.url || publicUrl;
+              const finalUrl = ref.url || dep.url;
               if (finalUrl) {
+                setPublicUrl(finalUrl);
                 setDeployReceipt({
                   url: finalUrl,
                   durationSec: Math.max(1, Math.round((Date.now() - deployStartRef.current) / 1000)),
                 });
               }
             } else {
+              setPublicUrl(null);
+              setQrOpen(false);
+              setCertOpen(false);
+              setReelOpen(false);
               setDeployError("Vercel build failed. See Deployment Logs below.");
             }
           }
@@ -545,6 +556,10 @@ export function WebStudioView({
           : "Public deploy failed. Connect your Vercel token in Integrations.";
       setDeployMsg(null);
       setDeployStatus("error");
+      setPublicUrl(null);
+      setQrOpen(false);
+      setCertOpen(false);
+      setReelOpen(false);
       setDeployError(msg);
       setDeployLogs((prev) => [...prev, `[${stamp()}] ERROR: ${msg}`]);
     } finally {
@@ -1192,7 +1207,14 @@ export function WebStudioView({
           previewOpen={previewOpen}
           envOpen={envOpen}
           rightDrawer={rightDrawer}
-          hasPublicUrl={Boolean(publicUrl)}
+          hasPublicUrl={Boolean(
+            publicUrl &&
+            deployStatus !== "error" &&
+            deployStatus !== "canceled" &&
+            deployStatus !== "uploading" &&
+            deployStatus !== "queued" &&
+            deployStatus !== "building"
+          )}
           onToggleExplorer={() => setExplorerOpen((v) => !v)}
           onTogglePreview={() => setPreviewOpen((v) => !v)}
           onToggleEnv={async () => {
@@ -1237,7 +1259,7 @@ export function WebStudioView({
         </div>
       )}
 
-      {qrOpen && publicUrl && (
+      {qrOpen && publicUrl && deployStatus !== "error" && deployStatus !== "canceled" && (
         <QrShareModal
           url={publicUrl}
           projectName={project.name}
@@ -1272,7 +1294,7 @@ export function WebStudioView({
         />
       )}
 
-      {certOpen && publicUrl && (
+      {certOpen && publicUrl && deployStatus !== "error" && deployStatus !== "canceled" && (
         <DeployCertificateModal
           projectName={project.name}
           url={publicUrl}
@@ -1281,7 +1303,7 @@ export function WebStudioView({
         />
       )}
 
-      {reelOpen && publicUrl && (
+      {reelOpen && publicUrl && deployStatus !== "error" && deployStatus !== "canceled" && (
         <LaunchReelModal
           projectName={project.name}
           url={publicUrl}
