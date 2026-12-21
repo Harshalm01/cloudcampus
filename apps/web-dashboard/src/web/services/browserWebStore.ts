@@ -774,32 +774,34 @@ export const browserWebStore = {
     const hasVercelJson = allFilePaths.has("vercel.json");
     const isPythonProject = Boolean(pyEntry) && !isRootStaticSite && !allFilePaths.has("vite.config.ts") && !allFilePaths.has("vite.config.js");
 
-    // Fail fast with an honest explanation for local desktop launcher scripts / Docker monorepos
-    const hasRootRunner = allFilePaths.has("runner.py");
-    const hasBackendAndFrontend =
-      Array.from(allFilePaths).some((p) => p.startsWith("backend/")) &&
-      Array.from(allFilePaths).some((p) => p.startsWith("frontend/"));
-    if (hasRootRunner && !isRootStaticSite && !pyEntry) {
-      throw new Error(
-        "This repository uses a local launcher script (runner.py), not a Vercel serverless entrypoint. Vercel requires a WSGI/ASGI entrypoint (app.py, main.py, server.py, or api/index.py)."
-      );
-    }
-    if (hasBackendAndFrontend && allFilePaths.has("Dockerfile") && !pyEntry) {
-      throw new Error(
-        "This repository is a multi-service Docker monorepo (backend/ + frontend/). Vercel cannot deploy it as one function — deploy the frontend or a single-service Python/Node backend separately."
-      );
+    // Smart Monorepo Auto-Adaptation:
+    // If no root index.html/package.json exists but frontend/ has files, promote frontend/ as output
+    const frontendHtml = Array.from(allFilePaths).find((p) => /^frontend\/(public\/)?index\.html$/i.test(p));
+    const hasFrontendDir = Array.from(allFilePaths).some((p) => p.startsWith("frontend/"));
+
+    if (!isRootStaticSite && !allFilePaths.has("package.json") && hasFrontendDir && !pyEntry) {
+      // Promote frontend/* files to root so Vercel deploys the static/Vite frontend cleanly
+      for (const ref of [...fileRefs]) {
+        if (ref.file.startsWith("frontend/")) {
+          const stripped = ref.file.slice("frontend/".length);
+          if (stripped && !allFilePaths.has(stripped)) {
+            fileRefs.push({ file: stripped, sha: ref.sha, size: ref.size });
+            allFilePaths.add(stripped);
+          }
+        }
+      }
     }
 
     if (isPythonProject && pyEntry && !hasVercelJson) {
-      const vercelCfg = JSON.stringify(
-        {
-          version: 2,
-          builds: [{ src: pyEntry, use: "@vercel/python" }],
-          routes: [{ src: "/(.*)", dest: pyEntry }],
-        },
-        null,
-        2
-      );
+      const routes: { src: string; dest: string }[] = [];
+      const builds: { src: string; use: string }[] = [{ src: pyEntry, use: "@vercel/python" }];
+      if (frontendHtml) {
+        routes.push({ src: "/api/(.*)", dest: pyEntry });
+        routes.push({ src: "/(.*)", dest: `/${frontendHtml}` });
+      } else {
+        routes.push({ src: "/(.*)", dest: pyEntry });
+      }
+      const vercelCfg = JSON.stringify({ version: 2, builds, routes }, null, 2);
       const cfgBytes = new TextEncoder().encode(vercelCfg);
       const uploadedCfg = await uploadToVercel(cfgBytes);
       fileRefs.push({ file: "vercel.json", sha: uploadedCfg.sha, size: uploadedCfg.size });
@@ -813,6 +815,19 @@ export const browserWebStore = {
         fileRefs.push({ file: "pyproject.toml", sha: uploadedP.sha, size: uploadedP.size });
         allFilePaths.add("pyproject.toml");
       }
+    } else if (!isRootStaticSite && !isPythonProject && !hasVercelJson && !allFilePaths.has("package.json") && hasFrontendDir) {
+      const vercelCfg = JSON.stringify(
+        {
+          version: 2,
+          routes: [{ src: "/(.*)", dest: frontendHtml ? `/${frontendHtml}` : "/frontend/index.html" }],
+        },
+        null,
+        2
+      );
+      const cfgBytes = new TextEncoder().encode(vercelCfg);
+      const uploadedCfg = await uploadToVercel(cfgBytes);
+      fileRefs.push({ file: "vercel.json", sha: uploadedCfg.sha, size: uploadedCfg.size });
+      allFilePaths.add("vercel.json");
     }
 
     // Best-effort sync of saved env vars to Vercel before triggering build
@@ -828,7 +843,7 @@ export const browserWebStore = {
       name: slug,
       files: fileRefs,
     };
-    if (isRootStaticSite) {
+    if (isRootStaticSite || (!isPythonProject && hasFrontendDir && !allFilePaths.has("package.json"))) {
       payload.projectSettings = {
         framework: null,
         buildCommand: "",
