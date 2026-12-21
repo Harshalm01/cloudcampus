@@ -2,6 +2,9 @@
 name = "campuscloud"
 version = "0.1.0"
 requires-python = ">=3.12"
+dependencies = [
+  "pg8000>=1.31.2",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
