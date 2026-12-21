@@ -18,6 +18,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Presentation,
   RefreshCw,
   Rocket,
   Search,
@@ -40,11 +41,13 @@ import { CartridgeInsertOverlay } from "./components/CartridgeInsertOverlay";
 import { DiscEtchOverlay } from "./components/DiscEtchOverlay";
 import { PostgresConsoleView } from "./components/PostgresConsoleView";
 import { AdminUsersCard } from "./components/AdminUsersCard";
+import { PitchDeckView } from "./components/PitchDeckView";
 
 export type WebSection =
   | "overview"
   | "projects"
   | "studio"
+  | "deck"
   | "github"
   | "deployments"
   | "databases"
@@ -198,6 +201,7 @@ export function WebModeShell({
           { id: "overview", label: "Overview", icon: Cloud },
           { id: "projects", label: "My Projects", icon: FolderGit2 },
           { id: "studio", label: "Web Studio", icon: Code2 },
+          { id: "deck", label: "Pitch Deck", icon: Presentation },
         ],
       },
       {
@@ -1198,6 +1202,13 @@ export function WebModeShell({
               <PostgresConsoleView
                 activeProject={activeProject}
                 projects={projects}
+              />
+            )}
+
+            {section === "deck" && (
+              <PitchDeckView
+                activeProject={activeProject}
+                username={username}
               />
             )}
 

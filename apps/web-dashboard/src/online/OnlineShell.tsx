@@ -15,6 +15,7 @@ const ONLINE_TO_PATH: Record<WebSection, string> = {
   overview: "/online/dashboard",
   projects: "/online/projects",
   studio: "/online/studio",
+  deck: "/online/pitch-deck",
   github: "/online/github",
   deployments: "/online/deployments",
   databases: "/online/databases",
