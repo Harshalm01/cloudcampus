@@ -116,6 +116,7 @@ export default function App() {
       <Route path="/online/dashboard" element={<OnlineShell />} />
       <Route path="/online/projects" element={<OnlineShell />} />
       <Route path="/online/studio" element={<OnlineShell />} />
+      <Route path="/online/pitch-deck" element={<OnlineShell />} />
       <Route path="/online/github" element={<OnlineShell />} />
       <Route path="/online/deployments" element={<OnlineShell />} />
       <Route path="/online/databases" element={<OnlineShell />} />
