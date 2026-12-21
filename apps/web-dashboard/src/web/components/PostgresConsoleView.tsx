@@ -47,7 +47,9 @@ export function PostgresConsoleView({
   const [error, setError] = useState<string | null>(null);
 
   const [tables, setTables] = useState<{ schema: string; name: string; type: string }[]>([]);
+  const [activeTable, setActiveTable] = useState<{ schema: string; name: string } | null>(null);
   const [loadingTables, setLoadingTables] = useState(false);
+  const [envPgCandidates, setEnvPgCandidates] = useState<{ key: string; value: string }[]>([]);
   const [connDetails, setConnDetails] = useState<{
     version?: string;
     latency_ms?: number;
@@ -85,6 +87,18 @@ export function PostgresConsoleView({
       .then((s) => setPgConfigured(s.configured))
       .catch(() => setPgConfigured(false));
   }, []);
+
+  useEffect(() => {
+    if (!activeProject) {
+      setEnvPgCandidates([]);
+      return;
+    }
+    const items = browserWebStore.envVars(activeProject.id).items;
+    const found = items
+      .filter((e) => /^postgres(ql)?:\/\//i.test((e.value || "").trim()))
+      .map((e) => ({ key: e.key, value: e.value.trim() }));
+    setEnvPgCandidates(found);
+  }, [activeProject, links.length]);
 
   useEffect(() => {
     loadLinks();
@@ -164,6 +178,26 @@ export function PostgresConsoleView({
     }
   };
 
+  const handleRunSql = useCallback(
+    async (sqlOverride?: string, dbIdOverride?: string) => {
+      const targetDb = dbIdOverride ?? selectedId;
+      if (!activeProject || !targetDb) return;
+      const queryToRun = (sqlOverride ?? sql).trim();
+      if (!queryToRun) return;
+      setRunning(true);
+      setError(null);
+      try {
+        const res = await webApi.pgRunQuery(activeProject.id, targetDb, queryToRun);
+        setResult(res);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Query failed.");
+      } finally {
+        setRunning(false);
+      }
+    },
+    [activeProject, selectedId, sql]
+  );
+
   const handleLoadTables = useCallback(
     async (dbId: string) => {
       if (!activeProject) return;
@@ -172,13 +206,22 @@ export function PostgresConsoleView({
       try {
         const res = await webApi.pgListTables(activeProject.id, dbId);
         setTables(res.tables);
+        // Auto-select & display rows from the first user table (prefer non-cc_* app tables) like Supabase Table Editor
+        if (res.tables.length > 0) {
+          const preferred =
+            res.tables.find((t) => !t.name.startsWith("cc_")) ?? res.tables[0];
+          const q = `SELECT * FROM "${preferred.schema}"."${preferred.name}" ORDER BY 1 DESC LIMIT 100;`;
+          setActiveTable({ schema: preferred.schema, name: preferred.name });
+          setSql(q);
+          handleRunSql(q, dbId);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load tables.");
       } finally {
         setLoadingTables(false);
       }
     },
-    [activeProject]
+    [activeProject, handleRunSql]
   );
 
   useEffect(() => {
@@ -186,22 +229,6 @@ export function PostgresConsoleView({
       handleLoadTables(selectedId);
     }
   }, [selectedId, pgConfigured, handleLoadTables]);
-
-  const handleRunSql = async (sqlOverride?: string) => {
-    if (!activeProject || !selectedId) return;
-    const queryToRun = (sqlOverride ?? sql).trim();
-    if (!queryToRun) return;
-    setRunning(true);
-    setError(null);
-    try {
-      const res = await webApi.pgRunQuery(activeProject.id, selectedId, queryToRun);
-      setResult(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Query failed.");
-    } finally {
-      setRunning(false);
-    }
-  };
 
   return (
     <div className="space-y-5 max-w-5xl cc-stagger">
@@ -299,6 +326,57 @@ export function PostgresConsoleView({
         </div>
       ) : (
         <>
+          {/* One-Click Auto-Link from Project Env Vars */}
+          {pgConfigured && links.length === 0 && envPgCandidates.length > 0 && (
+            <div className="rounded-2xl border border-[#80DDB7]/40 bg-[#162922]/50 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5 text-xs">
+                <div className="font-semibold text-[#B9F4D5]">
+                  Found PostgreSQL URL in <span className="font-mono">{activeProject.name}</span> Env Vars
+                </div>
+                <div className="font-mono text-[11px] text-[#A4AAA7]">
+                  {envPgCandidates.map((c) => c.key).join(", ")} is already saved — link it here to inspect tables &amp; run SQL.
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={connecting}
+                onClick={async () => {
+                  const first = envPgCandidates[0];
+                  if (!first) return;
+                  setConnecting(true);
+                  setError(null);
+                  try {
+                    const created = await webApi.pgAddLink(activeProject.id, {
+                      provider: "postgres",
+                      label: first.key,
+                      connection_string: first.value,
+                    });
+                    setStatusMsg(
+                      `Connected to ${created.db_name ?? "postgres"} (${created.latency_ms ?? 0}ms) · ${created.version ?? "PostgreSQL"}`
+                    );
+                    setConnDetails({
+                      version: created.version,
+                      latency_ms: created.latency_ms,
+                      host: created.host_preview,
+                      database: created.db_name,
+                      ssl: "TLS / SSL Required",
+                    });
+                    await loadLinks();
+                    setSelectedId(created.id);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Could not connect to PostgreSQL.");
+                  } finally {
+                    setConnecting(false);
+                  }
+                }}
+                className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] hover:bg-[#80DDB7] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {connecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
+                Auto-Connect {envPgCandidates[0].key}
+              </button>
+            </div>
+          )}
+
           {/* Add Real Connection */}
           <div className="rounded-2xl border border-[#303735] bg-[#111416] p-5 space-y-3">
             <div className="text-xs font-semibold text-[#F4F5F2]">
@@ -446,16 +524,22 @@ export function PostgresConsoleView({
                 ) : (
                   <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
                     {tables.map((t) => {
-                      const q = `SELECT * FROM "${t.schema}"."${t.name}" LIMIT 50;`;
+                      const q = `SELECT * FROM "${t.schema}"."${t.name}" ORDER BY 1 DESC LIMIT 100;`;
+                      const isSel = activeTable?.schema === t.schema && activeTable?.name === t.name;
                       return (
                         <button
                           key={`${t.schema}.${t.name}`}
                           type="button"
                           onClick={() => {
+                            setActiveTable({ schema: t.schema, name: t.name });
                             setSql(q);
                             handleRunSql(q);
                           }}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg bg-[#191D20] hover:bg-[#162922] border border-transparent hover:border-[#80DDB7]/40 font-mono text-[11px] text-[#F4F5F2] truncate cursor-pointer"
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg border font-mono text-[11px] truncate cursor-pointer transition-colors ${
+                            isSel
+                              ? "bg-[#162922] border-[#B9F4D5]/60 text-[#B9F4D5]"
+                              : "bg-[#191D20] border-transparent hover:bg-[#162922] hover:border-[#80DDB7]/40 text-[#F4F5F2]"
+                          }`}
                           title={`${t.schema}.${t.name}`}
                         >
                           <span className="text-[#727B77]">{t.schema}.</span>
@@ -469,19 +553,33 @@ export function PostgresConsoleView({
 
               {/* SQL Editor & Live Results */}
               <div className="lg:col-span-3 rounded-2xl border border-[#303735] bg-[#111416] p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider text-[#80DDB7]">
-                    Live SQL Console
+                    {activeTable
+                      ? `Table Editor · ${activeTable.schema}.${activeTable.name}`
+                      : "Live SQL Console"}
                   </span>
-                  <button
-                    type="button"
-                    disabled={running}
-                    onClick={() => handleRunSql()}
-                    className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] hover:bg-[#80DDB7] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                    Run SQL
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {activeTable && (
+                      <button
+                        type="button"
+                        disabled={running}
+                        onClick={() => handleRunSql(`SELECT * FROM "${activeTable.schema}"."${activeTable.name}" ORDER BY 1 DESC LIMIT 100;`)}
+                        className="h-8 px-2.5 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-[11px] font-mono text-[#F4F5F2] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${running ? "animate-spin" : ""}`} /> Refresh Rows
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={running}
+                      onClick={() => handleRunSql()}
+                      className="h-8 px-3.5 rounded-lg bg-[#B9F4D5] text-[#090B0C] hover:bg-[#80DDB7] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                      Run SQL
+                    </button>
+                  </div>
                 </div>
 
                 <textarea

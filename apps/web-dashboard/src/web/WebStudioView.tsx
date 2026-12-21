@@ -756,6 +756,21 @@ export function WebStudioView({
             }
             await webApi.saveEnvVars(project.id, merged);
             setEnvVars(merged);
+            // Auto-register any PostgreSQL connection string into the Databases tab
+            for (const entry of entries) {
+              const v = entry.value.trim();
+              if (/^postgres(ql)?:\/\//i.test(v)) {
+                try {
+                  await webApi.pgAddLink(project.id, {
+                    provider: "postgres",
+                    label: entry.key,
+                    connection_string: v,
+                  });
+                } catch {
+                  // Ignore if already exists or DB link endpoint unavailable
+                }
+              }
+            }
             try {
               await webApi.syncEnvToVercel(project.id, customSiteName || project.name);
             } catch {
