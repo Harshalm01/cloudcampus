@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Clapperboard, Download, Film, Loader2, Play, RotateCcw, Smartphone, Monitor, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Clapperboard, Download, Film, ImagePlus, Loader2, Monitor, Play, RotateCcw, Smartphone, X } from "lucide-react";
 
 interface LaunchReelModalProps {
   projectName: string;
@@ -12,10 +12,15 @@ interface LaunchReelModalProps {
 
 type AspectMode = "16:9" | "9:16";
 
-const DURATION_MS = 6000;
+const DURATION_MS = 15000;
 
 function easeOutCubic(t: number) {
   return 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+}
+
+function easeInOutSine(t: number) {
+  const x = Math.min(1, Math.max(0, t));
+  return -(Math.cos(Math.PI * x) - 1) / 2;
 }
 
 function easeOutBack(t: number) {
@@ -42,6 +47,7 @@ function drawFrame(
     author: string;
     hookText: string;
     portrait: boolean;
+    siteImg: HTMLImageElement | null;
   }
 ) {
   const t = Math.min(1, elapsedMs / DURATION_MS);
@@ -54,7 +60,7 @@ function drawFrame(
   ctx.fillRect(0, 0, W, H);
 
   // Subtle animated radial mint spotlight
-  const pulse = 0.85 + 0.15 * Math.sin(t * Math.PI * 4);
+  const pulse = 0.85 + 0.15 * Math.sin(t * Math.PI * 6);
   const glow = ctx.createRadialGradient(cx, cy * 0.9, 20, cx, cy, Math.max(W, H) * 0.65);
   glow.addColorStop(0, `rgba(185, 244, 213, ${0.14 * pulse})`);
   glow.addColorStop(0.5, "rgba(22, 41, 34, 0.22)");
@@ -64,7 +70,7 @@ function drawFrame(
 
   // Moving subtle grid
   const gridStep = opts.portrait ? 48 : 56;
-  const offset = (elapsedMs * 0.018) % gridStep;
+  const offset = (elapsedMs * 0.015) % gridStep;
   ctx.strokeStyle = "rgba(48, 55, 53, 0.28)";
   ctx.lineWidth = 1;
   for (let x = -gridStep; x < W + gridStep; x += gridStep) {
@@ -82,8 +88,8 @@ function drawFrame(
 
   // Ambient floating mint particles
   for (let i = 0; i < 18; i++) {
-    const px = ((i * 197.3 + elapsedMs * (0.02 + (i % 5) * 0.008)) % (W + 40)) - 20;
-    const py = ((i * 131.7 + Math.sin(elapsedMs * 0.002 + i) * 35) % H + H) % H;
+    const px = ((i * 197.3 + elapsedMs * (0.018 + (i % 5) * 0.006)) % (W + 40)) - 20;
+    const py = (((i * 131.7 + Math.sin(elapsedMs * 0.0018 + i) * 35) % H) + H) % H;
     const r = 1.5 + (i % 3);
     ctx.fillStyle = `rgba(185, 244, 213, ${0.12 + (i % 4) * 0.06})`;
     ctx.beginPath();
@@ -93,27 +99,25 @@ function drawFrame(
 
   // Persistent minimal top brand pill
   ctx.save();
-  const topFade = easeOutCubic(seg(t, 0, 0.12));
-  ctx.globalAlpha = topFade;
-  const brandY = opts.portrait ? 86 : 48;
-  ctx.font = `700 ${opts.portrait ? 18 : 15}px monospace`;
+  ctx.globalAlpha = easeOutCubic(seg(t, 0, 0.06));
+  const brandY = opts.portrait ? 78 : 42;
+  ctx.font = `700 ${opts.portrait ? 18 : 14}px monospace`;
   ctx.textAlign = "center";
   ctx.fillStyle = "#80DDB7";
   ctx.fillText("●  CAMPUS CLOUD · LIVE LAUNCH", cx, brandY);
   ctx.restore();
 
-  // SCENE 1 (0.00 -> 0.28): Kinetic Hook
-  if (t < 0.30) {
-    const enter = easeOutBack(seg(t, 0.02, 0.18));
-    const exit = 1 - easeOutCubic(seg(t, 0.22, 0.30));
+  // SCENE 1 (0.00 -> 0.16 = 0s–2.4s): Kinetic Hook
+  if (t < 0.17) {
+    const enter = easeOutBack(seg(t, 0.01, 0.09));
+    const exit = 1 - easeOutCubic(seg(t, 0.12, 0.17));
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(0.88 + 0.12 * enter, 0.88 + 0.12 * enter);
-    ctx.globalAlpha = Math.max(0, Math.min(1, exit * seg(t, 0, 0.10)));
+    ctx.globalAlpha = Math.max(0, Math.min(1, exit * seg(t, 0, 0.05)));
 
-    // Expanding shock ring
-    const ringR = 40 + easeOutCubic(seg(t, 0.0, 0.25)) * (opts.portrait ? 310 : 380);
-    ctx.strokeStyle = `rgba(185, 244, 213, ${(1 - seg(t, 0.0, 0.25)) * 0.55})`;
+    const ringR = 40 + easeOutCubic(seg(t, 0.0, 0.14)) * (opts.portrait ? 310 : 390);
+    ctx.strokeStyle = `rgba(185, 244, 213, ${(1 - seg(t, 0.0, 0.14)) * 0.55})`;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, ringR, 0, Math.PI * 2);
@@ -121,39 +125,41 @@ function drawFrame(
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#B9F4D5";
-    ctx.font = `800 ${opts.portrait ? 78 : 96}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+    ctx.font = `800 ${opts.portrait ? 76 : 96}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
     ctx.fillText(opts.hookText.toUpperCase().slice(0, 18), 0, 12);
 
     ctx.fillStyle = "#A4AAA7";
     ctx.font = `500 ${opts.portrait ? 22 : 24}px monospace`;
-    ctx.fillText("FROM CODE TO GLOBAL EDGE", 0, opts.portrait ? 66 : 70);
+    ctx.fillText(opts.projectName.toUpperCase().slice(0, 24), 0, opts.portrait ? 66 : 70);
     ctx.restore();
   }
 
-  // SCENE 2 (0.24 -> 0.62): 3D Browser Mockup Reveal
-  if (t >= 0.22 && t < 0.66) {
-    const enter = easeOutBack(seg(t, 0.24, 0.42));
-    const exit = 1 - easeOutCubic(seg(t, 0.56, 0.65));
-    const scale = 0.78 + 0.22 * enter;
+  // SCENE 2 (0.14 -> 0.68 = ~8.1 seconds!): REAL Live Website Landing Page Showcase
+  if (t >= 0.13 && t < 0.70) {
+    const enter = easeOutBack(seg(t, 0.14, 0.22));
+    const exit = 1 - easeOutCubic(seg(t, 0.63, 0.69));
+    const panProgress = easeInOutSine(seg(t, 0.20, 0.63));
+    const scale = 0.84 + 0.16 * enter + panProgress * 0.03;
 
     ctx.save();
-    ctx.translate(cx, cy - (opts.portrait ? 20 : 0));
+    ctx.translate(cx, cy + (opts.portrait ? 10 : 12));
     ctx.scale(scale, scale);
-    ctx.globalAlpha = Math.max(0, Math.min(1, seg(t, 0.22, 0.30) * exit));
+    ctx.globalAlpha = Math.max(0, Math.min(1, seg(t, 0.13, 0.18) * exit));
 
-    const mw = opts.portrait ? 580 : 760;
-    const mh = opts.portrait ? 480 : 390;
+    const mw = opts.portrait ? 640 : 1020;
+    const mh = opts.portrait ? 840 : 540;
     const mx = -mw / 2;
     const my = -mh / 2;
+    const chromeH = 48;
 
     // Outer glow shadow
-    ctx.shadowColor = "rgba(185, 244, 213, 0.25)";
-    ctx.shadowBlur = 48;
+    ctx.shadowColor = "rgba(185, 244, 213, 0.28)";
+    ctx.shadowBlur = 46;
     ctx.fillStyle = "#111416";
     ctx.strokeStyle = "#303735";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.roundRect(mx, my, mw, mh, 24);
+    ctx.roundRect(mx, my, mw, mh, 22);
     ctx.fill();
     ctx.stroke();
     ctx.shadowBlur = 0;
@@ -161,101 +167,107 @@ function drawFrame(
     // Browser Chrome Bar
     ctx.fillStyle = "#191D20";
     ctx.beginPath();
-    ctx.roundRect(mx + 2, my + 2, mw - 4, 52, [22, 22, 0, 0]);
+    ctx.roundRect(mx + 2, my + 2, mw - 4, chromeH, [20, 20, 0, 0]);
     ctx.fill();
 
-    // Window Dots
     ["#F87171", "#FBBF24", "#4ADE80"].forEach((col, idx) => {
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.arc(mx + 28 + idx * 20, my + 28, 5.5, 0, Math.PI * 2);
+      ctx.arc(mx + 26 + idx * 18, my + 26, 5.5, 0, Math.PI * 2);
       ctx.fill();
     });
 
     // URL Bar inside browser
     ctx.fillStyle = "#090B0C";
     ctx.beginPath();
-    ctx.roundRect(mx + 104, my + 14, mw - 134, 28, 10);
+    ctx.roundRect(mx + 96, my + 12, mw - 122, 26, 9);
     ctx.fill();
     ctx.fillStyle = "#80DDB7";
     ctx.font = "600 13px monospace";
     ctx.textAlign = "left";
-    ctx.fillText(`https://${cleanUrl}`.slice(0, opts.portrait ? 34 : 52), mx + 120, my + 32);
+    ctx.fillText(`https://${cleanUrl}`.slice(0, opts.portrait ? 38 : 68), mx + 112, my + 29);
 
-    // Mockup Body — Hero Project Name + Accent Lines
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#B9F4D5";
-    ctx.font = `700 ${opts.portrait ? 15 : 14}px monospace`;
-    ctx.fillText(opts.framework.toUpperCase() + "  ·  PRODUCTION BUILD", 0, my + 125);
+    // Clipped Viewport Area for Real Website Screenshot
+    const vx = mx + 3;
+    const vy = my + chromeH + 2;
+    const vw = mw - 6;
+    const vh = mh - chromeH - 5;
 
-    ctx.fillStyle = "#F4F5F2";
-    ctx.font = `800 ${opts.portrait ? 54 : 62}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
-    ctx.fillText(opts.projectName.slice(0, 20), 0, my + (opts.portrait ? 205 : 198));
-
-    // Mint divider beam
-    const barW = easeOutCubic(seg(t, 0.32, 0.48)) * 180;
-    ctx.fillStyle = "#B9F4D5";
-    ctx.fillRect(-barW / 2, my + (opts.portrait ? 236 : 228), barW, 4);
-
-    // Stylized live preview cards inside mockup
-    const cardW = opts.portrait ? 150 : 190;
-    const cardGap = 20;
-    const rowY = my + (opts.portrait ? 286 : 268);
-    [-1, 0, 1].forEach((pos, idx) => {
-      const pop = easeOutBack(seg(t, 0.34 + idx * 0.05, 0.48 + idx * 0.05));
-      const bx = pos * (cardW + cardGap) - cardW / 2;
-      ctx.save();
-      ctx.globalAlpha *= Math.min(1, pop);
-      ctx.fillStyle = "#191D20";
-      ctx.strokeStyle = idx === 1 ? "rgba(185,244,213,0.45)" : "#303735";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(bx, rowY + (1 - pop) * 20, cardW, opts.portrait ? 120 : 86, 14);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = idx === 1 ? "#B9F4D5" : "#80DDB7";
-      ctx.fillRect(bx + 18, rowY + (1 - pop) * 20 + 22, cardW * 0.45, 8);
-      ctx.fillStyle = "#303735";
-      ctx.fillRect(bx + 18, rowY + (1 - pop) * 20 + 42, cardW * 0.72, 6);
-      ctx.fillRect(bx + 18, rowY + (1 - pop) * 20 + 56, cardW * 0.56, 6);
-      ctx.restore();
-    });
-
-    // Diagonal Foil Sweep across mockup
-    const sweepX = mx - 200 + seg(t, 0.30, 0.54) * (mw + 400);
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(mx, my, mw, mh, 24);
+    ctx.roundRect(vx, vy, vw, vh, [0, 0, 19, 19]);
     ctx.clip();
-    const foil = ctx.createLinearGradient(sweepX - 80, my, sweepX + 80, my + mh);
+
+    if (opts.siteImg && opts.siteImg.complete && opts.siteImg.naturalWidth > 0) {
+      const img = opts.siteImg;
+      const drawW = vw;
+      const drawH = (img.naturalHeight / img.naturalWidth) * drawW;
+      const maxScroll = Math.max(0, drawH - vh);
+      const scrollY = -maxScroll * panProgress;
+      ctx.drawImage(img, vx, vy + scrollY, drawW, Math.max(vh, drawH));
+
+      // Subtle bottom vignette + live badge
+      const vig = ctx.createLinearGradient(0, vy + vh - 72, 0, vy + vh);
+      vig.addColorStop(0, "rgba(9,11,12,0)");
+      vig.addColorStop(1, "rgba(9,11,12,0.72)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(vx, vy + vh - 72, vw, 72);
+
+      ctx.fillStyle = "#B9F4D5";
+      ctx.font = "700 12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("● LIVE PREVIEW", vx + 18, vy + vh - 18);
+      ctx.fillStyle = "#F4F5F2";
+      ctx.textAlign = "right";
+      ctx.fillText(opts.projectName.toUpperCase().slice(0, 26), vx + vw - 18, vy + vh - 18);
+    } else {
+      // Fallback stylized mockup while screenshot loads
+      ctx.fillStyle = "#0D1012";
+      ctx.fillRect(vx, vy, vw, vh);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#B9F4D5";
+      ctx.font = "700 14px monospace";
+      ctx.fillText(`${opts.framework.toUpperCase()} · PRODUCTION BUILD`, cx - (cx - vx - vw / 2), vy + vh * 0.34);
+      ctx.fillStyle = "#F4F5F2";
+      ctx.font = `800 ${opts.portrait ? 48 : 58}px system-ui, sans-serif`;
+      ctx.fillText(opts.projectName.slice(0, 20), vx + vw / 2, vy + vh * 0.48);
+      ctx.fillStyle = "#80DDB7";
+      ctx.font = "500 16px monospace";
+      ctx.fillText(cleanUrl.slice(0, 44), vx + vw / 2, vy + vh * 0.58);
+      ctx.fillStyle = "#727B77";
+      ctx.font = "500 13px monospace";
+      ctx.fillText("Tip: Click 'Upload Screenshot' below for a custom capture", vx + vw / 2, vy + vh * 0.72);
+    }
+
+    // Subtle glass foil sweep
+    const sweepX = vx - 220 + seg(t, 0.18, 0.38) * (vw + 440);
+    const foil = ctx.createLinearGradient(sweepX - 90, vy, sweepX + 90, vy + vh);
     foil.addColorStop(0, "rgba(185,244,213,0)");
-    foil.addColorStop(0.5, "rgba(185,244,213,0.18)");
+    foil.addColorStop(0.5, "rgba(185,244,213,0.14)");
     foil.addColorStop(1, "rgba(185,244,213,0)");
     ctx.fillStyle = foil;
-    ctx.fillRect(mx, my, mw, mh);
-    ctx.restore();
+    ctx.fillRect(vx, vy, vw, vh);
 
+    ctx.restore();
     ctx.restore();
   }
 
-  // SCENE 3 (0.58 -> 0.82): Telemetry Stats & Orbital Ring
-  if (t >= 0.56 && t < 0.84) {
-    const enter = easeOutCubic(seg(t, 0.56, 0.64));
-    const exit = 1 - easeOutCubic(seg(t, 0.77, 0.84));
+  // SCENE 3 (0.67 -> 0.85 = ~2.7s): Telemetry Stats & Orbital Ring
+  if (t >= 0.66 && t < 0.86) {
+    const enter = easeOutCubic(seg(t, 0.66, 0.71));
+    const exit = 1 - easeOutCubic(seg(t, 0.81, 0.86));
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, enter * exit));
 
-    // Arc progress ring
-    const arcR = opts.portrait ? 150 : 140;
-    const arcY = cy - (opts.portrait ? 160 : 75);
+    const arcR = opts.portrait ? 150 : 138;
+    const arcY = cy - (opts.portrait ? 160 : 76);
     ctx.strokeStyle = "#191D20";
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(cx, arcY, arcR, 0, Math.PI * 2);
     ctx.stroke();
 
-    const pct = easeOutCubic(seg(t, 0.58, 0.74));
+    const pct = easeOutCubic(seg(t, 0.68, 0.79));
     ctx.strokeStyle = "#B9F4D5";
     ctx.lineCap = "round";
     ctx.shadowColor = "#B9F4D5";
@@ -273,7 +285,6 @@ function drawFrame(
     ctx.font = "700 14px monospace";
     ctx.fillText("DEPLOYED LIVE", cx, arcY + 46);
 
-    // 3 Stat Cards
     const stats = [
       { label: "STATUS", value: "LIVE" },
       { label: "FILES", value: String(opts.filesCount) },
@@ -281,7 +292,7 @@ function drawFrame(
     ];
     if (opts.portrait) {
       stats.forEach((st, i) => {
-        const pop = easeOutBack(seg(t, 0.60 + i * 0.04, 0.72 + i * 0.04));
+        const pop = easeOutBack(seg(t, 0.69 + i * 0.025, 0.77 + i * 0.025));
         const sy = cy + 60 + i * 116;
         ctx.save();
         ctx.globalAlpha *= Math.min(1, pop);
@@ -306,7 +317,7 @@ function drawFrame(
       const tw = 240;
       const gap = 28;
       stats.forEach((st, i) => {
-        const pop = easeOutBack(seg(t, 0.60 + i * 0.04, 0.72 + i * 0.04));
+        const pop = easeOutBack(seg(t, 0.69 + i * 0.025, 0.77 + i * 0.025));
         const sx = cx + (i - 1) * (tw + gap) - tw / 2;
         const sy = cy + 125;
         ctx.save();
@@ -328,17 +339,16 @@ function drawFrame(
         ctx.restore();
       });
     }
-
     ctx.restore();
   }
 
-  // SCENE 4 (0.79 -> 1.00): Final URL Drop & Outro
-  if (t >= 0.78) {
-    const enter = easeOutBack(seg(t, 0.79, 0.91));
+  // SCENE 4 (0.84 -> 1.00 = ~2.4s): Final URL Drop & Outro
+  if (t >= 0.83) {
+    const enter = easeOutBack(seg(t, 0.84, 0.92));
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(0.86 + 0.14 * enter, 0.86 + 0.14 * enter);
-    ctx.globalAlpha = seg(t, 0.78, 0.84);
+    ctx.globalAlpha = seg(t, 0.83, 0.88);
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#80DDB7";
@@ -349,7 +359,6 @@ function drawFrame(
     ctx.font = `800 ${opts.portrait ? 60 : 72}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
     ctx.fillText(opts.projectName.slice(0, 18), 0, opts.portrait ? -34 : -20);
 
-    // Glowing URL Pill
     const pillW = Math.min(W - 80, Math.max(opts.portrait ? 480 : 520, cleanUrl.length * 16 + 70));
     const pillY = opts.portrait ? 12 : 24;
     ctx.fillStyle = "#162922";
@@ -370,12 +379,11 @@ function drawFrame(
     ctx.fillStyle = "#A4AAA7";
     ctx.font = `500 ${opts.portrait ? 18 : 17}px monospace`;
     ctx.fillText(`built by ${opts.author.trim() || "Builder"}`, 0, pillY + 126);
-
     ctx.restore();
   }
 
   // Bottom Timeline Progress Bar & Watermark
-  const footY = H - (opts.portrait ? 54 : 28);
+  const footY = H - (opts.portrait ? 54 : 26);
   ctx.fillStyle = "#727B77";
   ctx.font = "600 13px monospace";
   ctx.textAlign = "center";
@@ -397,17 +405,84 @@ export function LaunchReelModal({
 }: LaunchReelModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number>(0);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const siteImgRef = useRef<HTMLImageElement | null>(null);
+
   const [aspect, setAspect] = useState<AspectMode>("16:9");
   const [hookText, setHookText] = useState("JUST SHIPPED");
   const [author, setAuthor] = useState(authorName || "Builder");
   const [playingKey, setPlayingKey] = useState(0);
   const [recording, setRecording] = useState(false);
   const [recPct, setRecPct] = useState(0);
+  const [shotStatus, setShotStatus] = useState<"loading" | "ready" | "fallback">("loading");
   const [exportErr, setExportErr] = useState<string | null>(null);
 
   const portrait = aspect === "9:16";
   const W = portrait ? 720 : 1280;
   const H = portrait ? 1280 : 720;
+
+  // Auto-capture real live website landing page screenshot (free Microlink API -> WP mShots fallback)
+  useEffect(() => {
+    let cancelled = false;
+    setShotStatus("loading");
+
+    const loadCorsImg = (src: string): Promise<HTMLImageElement> =>
+      new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("img failed"));
+        img.src = src;
+      });
+
+    (async () => {
+      try {
+        const metaUrl = `https://api.microlink.io/?url=${encodeURIComponent(url)}&screenshot=true&fullPage=true&meta=false&waitFor=1500`;
+        const res = await fetch(metaUrl);
+        if (res.ok) {
+          const json = (await res.json()) as { data?: { screenshot?: { url?: string } } };
+          const shotUrl = json.data?.screenshot?.url;
+          if (shotUrl) {
+            const img = await loadCorsImg(shotUrl);
+            if (!cancelled) {
+              siteImgRef.current = img;
+              setShotStatus("ready");
+            }
+            return;
+          }
+        }
+      } catch {
+        // try fallback
+      }
+      try {
+        const fallback = `https://s0.wp.com/mshots/v1/${encodeURIComponent(url)}?w=1280&h=1600`;
+        const img = await loadCorsImg(fallback);
+        if (!cancelled) {
+          siteImgRef.current = img;
+          setShotStatus("ready");
+        }
+      } catch {
+        if (!cancelled) setShotStatus("fallback");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  const handleUploadScreenshot = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      siteImgRef.current = img;
+      setShotStatus("ready");
+      setPlayingKey((k) => k + 1);
+    };
+    img.src = objUrl;
+  };
 
   // Live looping preview
   useEffect(() => {
@@ -418,7 +493,7 @@ export function LaunchReelModal({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let start = performance.now();
+    const start = performance.now();
     const tick = (now: number) => {
       const elapsed = (now - start) % (DURATION_MS + 600);
       drawFrame(ctx, W, H, Math.min(DURATION_MS, elapsed), {
@@ -429,6 +504,7 @@ export function LaunchReelModal({
         author,
         hookText: hookText || "JUST SHIPPED",
         portrait,
+        siteImg: siteImgRef.current,
       });
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -446,11 +522,7 @@ export function LaunchReelModal({
       return;
     }
 
-    const mimeTypes = [
-      "video/webm;codecs=vp9",
-      "video/webm;codecs=vp8",
-      "video/webm",
-    ];
+    const mimeTypes = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
     const mimeType = mimeTypes.find((m) => MediaRecorder.isTypeSupported(m));
     if (!mimeType) {
       setExportErr("WebM recording is not supported in this browser.");
@@ -470,7 +542,7 @@ export function LaunchReelModal({
     const stream = canvas.captureStream(30);
     const recorder = new MediaRecorder(stream, {
       mimeType,
-      videoBitsPerSecond: 4_000_000,
+      videoBitsPerSecond: 4_500_000,
     });
     const chunks: BlobPart[] = [];
     recorder.ondataavailable = (e) => {
@@ -495,6 +567,7 @@ export function LaunchReelModal({
           author,
           hookText: hookText || "JUST SHIPPED",
           portrait,
+          siteImg: siteImgRef.current,
         });
         setRecPct(Math.min(100, Math.round((elapsed / DURATION_MS) * 100)));
         if (elapsed < DURATION_MS) {
@@ -513,7 +586,7 @@ export function LaunchReelModal({
     const objUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = objUrl;
-    a.download = `${projectName.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}-launch-reel-${aspect.replace(":", "x")}.webm`;
+    a.download = `${projectName.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}-launch-reel-15s-${aspect.replace(":", "x")}.webm`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
 
@@ -538,11 +611,14 @@ export function LaunchReelModal({
               <Clapperboard className="w-5 h-5 text-[#B9F4D5]" />
             </div>
             <div>
-              <h3 className="font-display text-base font-bold text-[#F4F5F2]">
+              <h3 className="font-display text-base font-bold text-[#F4F5F2] flex items-center gap-2">
                 Cinematic Launch Reel Studio
+                <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#162922] border border-[#80DDB7]/40 text-[#B9F4D5]">
+                  15s · {shotStatus === "ready" ? "LIVE CAPTURE READY" : shotStatus === "loading" ? "CAPTURING SITE..." : "UPLOAD OR FALLBACK"}
+                </span>
               </h3>
-              <p className="font-mono text-[10px] text-[#80DDB7] uppercase tracking-[0.16em]">
-                6-second 30fps WebM promo video · rendered 100% in browser (₹0)
+              <p className="font-mono text-[10px] text-[#80DDB7] uppercase tracking-[0.14em]">
+                ~8s real landing page pan + launch stats · 30fps WebM (₹0)
               </p>
             </div>
           </div>
@@ -606,16 +682,31 @@ export function LaunchReelModal({
               value={hookText}
               disabled={recording}
               onChange={(e) => setHookText(e.target.value)}
-              placeholder="Opening hook (e.g. JUST SHIPPED)"
-              className="h-9 w-44 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-[#F4F5F2] font-mono text-xs focus:outline-none focus:border-[#B9F4D5]"
+              placeholder="Opening hook"
+              className="h-9 w-36 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-[#F4F5F2] font-mono text-xs focus:outline-none focus:border-[#B9F4D5]"
             />
             <input
               value={author}
               disabled={recording}
               onChange={(e) => setAuthor(e.target.value)}
               placeholder="Builder name"
-              className="h-9 w-40 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-[#F4F5F2] font-mono text-xs focus:outline-none focus:border-[#B9F4D5]"
+              className="h-9 w-36 px-3 rounded-lg bg-[#090B0C] border border-[#303735] text-[#F4F5F2] font-mono text-xs focus:outline-none focus:border-[#B9F4D5]"
             />
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              onChange={handleUploadScreenshot}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={recording}
+              onClick={() => fileRef.current?.click()}
+              className="h-9 px-3 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-xs font-medium text-[#F4F5F2] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <ImagePlus className="w-3.5 h-3.5 text-[#80DDB7]" /> Upload Screenshot
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
@@ -643,7 +734,7 @@ export function LaunchReelModal({
                 <>
                   <Download className="w-3.5 h-3.5" />
                   <Film className="w-3.5 h-3.5" />
-                  Export .WEBM Video
+                  Export 15s .WEBM
                 </>
               )}
             </button>
@@ -653,4 +744,3 @@ export function LaunchReelModal({
     </div>
   );
 }
-
