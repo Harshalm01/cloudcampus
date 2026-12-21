@@ -171,6 +171,85 @@ def list_pg_tables(url: str) -> dict[str, Any]:
         conn.close()
 
 
+def get_pg_schema(url: str) -> dict[str, Any]:
+    conn = _connect(url, timeout=10)
+    try:
+        col_rows = conn.run(
+            """
+            SELECT table_schema, table_name, column_name, data_type, is_nullable
+            FROM information_schema.columns
+            WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+            ORDER BY table_schema, table_name, ordinal_position
+            LIMIT 1000
+            """
+        )
+        pk_rows = conn.run(
+            """
+            SELECT kcu.table_schema, kcu.table_name, kcu.column_name
+            FROM information_schema.table_constraints tc
+            JOIN information_schema.key_column_usage kcu
+              ON tc.constraint_name = kcu.constraint_name
+             AND tc.table_schema = kcu.table_schema
+            WHERE tc.constraint_type = 'PRIMARY KEY'
+              AND kcu.table_schema NOT IN ('pg_catalog', 'information_schema')
+            """
+        )
+        fk_rows = conn.run(
+            """
+            SELECT
+              kcu.table_schema AS from_schema,
+              kcu.table_name   AS from_table,
+              kcu.column_name  AS from_column,
+              ccu.table_schema AS to_schema,
+              ccu.table_name   AS to_table,
+              ccu.column_name  AS to_column
+            FROM information_schema.table_constraints tc
+            JOIN information_schema.key_column_usage kcu
+              ON tc.constraint_name = kcu.constraint_name
+             AND tc.table_schema = kcu.table_schema
+            JOIN information_schema.constraint_column_usage ccu
+              ON ccu.constraint_name = tc.constraint_name
+             AND ccu.table_schema = tc.table_schema
+            WHERE tc.constraint_type = 'FOREIGN KEY'
+              AND kcu.table_schema NOT IN ('pg_catalog', 'information_schema')
+            """
+        )
+
+        pk_set = {(str(r[0]), str(r[1]), str(r[2])) for r in pk_rows}
+        fk_set = {(str(r[0]), str(r[1]), str(r[2])) for r in fk_rows}
+
+        tables_map: dict[tuple[str, str], dict[str, Any]] = {}
+        for r in col_rows:
+            sch, tbl, col, dtype, nullable = str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4]) == "YES"
+            key = (sch, tbl)
+            if key not in tables_map:
+                tables_map[key] = {"schema": sch, "name": tbl, "columns": []}
+            tables_map[key]["columns"].append(
+                {
+                    "name": col,
+                    "data_type": dtype,
+                    "nullable": nullable,
+                    "is_pk": (sch, tbl, col) in pk_set,
+                    "is_fk": (sch, tbl, col) in fk_set,
+                }
+            )
+
+        relations = [
+            {
+                "from_schema": str(r[0]),
+                "from_table": str(r[1]),
+                "from_column": str(r[2]),
+                "to_schema": str(r[3]),
+                "to_table": str(r[4]),
+                "to_column": str(r[5]),
+            }
+            for r in fk_rows
+        ]
+        return {"tables": list(tables_map.values()), "relations": relations}
+    finally:
+        conn.close()
+
+
 def run_pg_query(url: str, sql: str) -> dict[str, Any]:
     cleaned = sql.strip()
     if not cleaned:

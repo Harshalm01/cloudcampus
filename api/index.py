@@ -28,7 +28,7 @@ try:
 except ImportError:
     import db as pg_db  # type: ignore
 
-_DB_LINK_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/databases(?:/([^/]+))?(?:/(test|tables|query))?$")
+_DB_LINK_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/databases(?:/([^/]+))?(?:/(test|tables|schema|query))?$")
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _OTP_TTL_SECONDS = 600  # 10 minutes
@@ -259,6 +259,10 @@ class handler(BaseHTTPRequestHandler):
                 if action == "tables":
                     conn_url = pg_db.get_db_link_url(owner, project_id, db_id)
                     self._send_json(200, pg_db.list_pg_tables(conn_url))
+                    return
+                if action == "schema":
+                    conn_url = pg_db.get_db_link_url(owner, project_id, db_id)
+                    self._send_json(200, pg_db.get_pg_schema(conn_url))
                     return
             except LookupError as exc:
                 self._send_json(404, {"detail": {"code": "NOT_FOUND", "message": str(exc)}})

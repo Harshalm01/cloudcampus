@@ -289,6 +289,28 @@ export const webApi = {
     webFetch<{ tables: { schema: string; name: string; type: string }[] }>(
       `/api/v1/web/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbLinkId)}/tables`
     ),
+  pgGetSchema: async (projectId: string, dbLinkId: string) =>
+    webFetch<{
+      tables: {
+        schema: string;
+        name: string;
+        columns: {
+          name: string;
+          data_type: string;
+          nullable: boolean;
+          is_pk: boolean;
+          is_fk: boolean;
+        }[];
+      }[];
+      relations: {
+        from_schema: string;
+        from_table: string;
+        from_column: string;
+        to_schema: string;
+        to_table: string;
+        to_column: string;
+      }[];
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbLinkId)}/schema`),
   pgRunQuery: async (projectId: string, dbLinkId: string, sql: string) =>
     webFetch<{
       columns: string[];

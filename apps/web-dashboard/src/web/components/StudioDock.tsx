@@ -5,11 +5,12 @@ import {
   GitCommitHorizontal,
   Image as ImageIcon,
   KeyRound,
+  Network,
   PenTool,
   QrCode,
 } from "lucide-react";
 
-type DrawerId = "commits" | "assets" | "sketch";
+type DrawerId = "commits" | "assets" | "sketch" | "schema";
 
 interface StudioDockProps {
   explorerOpen: boolean;
@@ -45,6 +46,7 @@ export function StudioDock({
     { id: "assets", label: "Assets", icon: ImageIcon, active: rightDrawer === "assets", onClick: () => onToggleDrawer("assets") },
     { id: "commits", label: "Commits", icon: GitCommitHorizontal, active: rightDrawer === "commits", onClick: () => onToggleDrawer("commits") },
     { id: "sketch", label: "Sketch", icon: PenTool, active: rightDrawer === "sketch", onClick: () => onToggleDrawer("sketch") },
+    { id: "schema", label: "Schema ER", icon: Network, active: rightDrawer === "schema", onClick: () => onToggleDrawer("schema") },
   ];
 
   return (

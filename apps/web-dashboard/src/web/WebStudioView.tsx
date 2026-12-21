@@ -14,6 +14,7 @@ import { DeployCertificateModal } from "./components/DeployCertificateModal";
 import { DeploySpeedometer } from "./components/DeploySpeedometer";
 import { StudioContextMenu, type StudioContextMenuState } from "./components/StudioContextMenu";
 import { WhiteboardDrawer } from "./components/WhiteboardDrawer";
+import { SchemaBlueprintDrawer } from "./components/SchemaBlueprintDrawer";
 import { PneumaticPushOverlay } from "./components/PneumaticPushOverlay";
 import { LaunchBreakerModal } from "./components/LaunchBreakerModal";
 import { LaunchReelModal } from "./components/LaunchReelModal";
@@ -246,7 +247,7 @@ export function WebStudioView({
   const [dbGate, setDbGate] = useState<{ missingKeys: string[]; reasons: string[] } | null>(null);
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
-  const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "sketch" | null>(null);
+  const [rightDrawer, setRightDrawer] = useState<"commits" | "assets" | "sketch" | "schema" | null>(null);
   const [deployReceipt, setDeployReceipt] = useState<{ url: string; durationSec: number } | null>(null);
   const [confettiActive, setConfettiActive] = useState(false);
   const [contextMenu, setContextMenu] = useState<StudioContextMenuState | null>(null);
@@ -1207,6 +1208,13 @@ export function WebStudioView({
 
         {rightDrawer === "sketch" && (
           <WhiteboardDrawer
+            projectName={project.name}
+            onClose={() => setRightDrawer(null)}
+          />
+        )}
+        {rightDrawer === "schema" && (
+          <SchemaBlueprintDrawer
+            projectId={project.id}
             projectName={project.name}
             onClose={() => setRightDrawer(null)}
           />

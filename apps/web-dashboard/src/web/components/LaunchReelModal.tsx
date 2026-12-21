@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Clapperboard, Download, Film, ImagePlus, Loader2, Monitor, Play, RotateCcw, Smartphone, X } from "lucide-react";
+import { Clapperboard, Download, Film, ImagePlus, Loader2, Monitor, Play, RotateCcw, Smartphone, Trash2, X } from "lucide-react";
 
 interface LaunchReelModalProps {
   projectName: string;
@@ -707,6 +707,21 @@ export function LaunchReelModal({
             >
               <ImagePlus className="w-3.5 h-3.5 text-[#80DDB7]" /> Upload Screenshot
             </button>
+            {shotStatus === "ready" && (
+              <button
+                type="button"
+                disabled={recording}
+                onClick={() => {
+                  siteImgRef.current = null;
+                  if (fileRef.current) fileRef.current.value = "";
+                  setShotStatus("fallback");
+                  setPlayingKey((k) => k + 1);
+                }}
+                className="h-9 px-3 rounded-lg border border-[#5B212A] bg-[#2B171B] hover:border-[#FCA5A5] text-xs font-medium text-[#FCA5A5] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Discard Screenshot
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
