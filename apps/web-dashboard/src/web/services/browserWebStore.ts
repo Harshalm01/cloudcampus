@@ -19,6 +19,7 @@ interface BrowserDeployment {
 }
 
 let browserModeActive = false;
+const memoryFilesFallback = new Map<string, Record<string, string>>();
 
 export function setBrowserWebMode(active: boolean): void {
   browserModeActive = active;
@@ -174,7 +175,7 @@ export const browserWebStore = {
     writeJson(PROJECTS_KEY, projects);
 
     const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
-    const existing = allFiles[project.id] ?? {};
+    const existing = { ...(memoryFilesFallback.get(project.id) ?? {}), ...(allFiles[project.id] ?? {}) };
     let added = 0;
     for (const f of files) {
       if (f.path && typeof f.content === "string") {
@@ -182,6 +183,7 @@ export const browserWebStore = {
         existing[f.path] = f.content;
       }
     }
+    memoryFilesFallback.set(project.id, existing);
     allFiles[project.id] = existing;
     writeJson(FILES_KEY, allFiles);
     return added;
@@ -198,13 +200,13 @@ export const browserWebStore = {
 
   fileTree: (projectId: string) => {
     const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
-    const files = allFiles[projectId] ?? {};
+    const files = { ...(memoryFilesFallback.get(projectId) ?? {}), ...(allFiles[projectId] ?? {}) };
     return { items: buildTree(Object.keys(files)) };
   },
 
   readFile: (projectId: string, path: string) => {
     const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
-    const content = allFiles[projectId]?.[path] ?? "";
+    const content = allFiles[projectId]?.[path] ?? memoryFilesFallback.get(projectId)?.[path] ?? "";
     return { path, content, sha256: sha256Simple(content) };
   },
 

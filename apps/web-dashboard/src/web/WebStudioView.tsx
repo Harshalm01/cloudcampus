@@ -288,27 +288,7 @@ export function WebStudioView({
 
   const activeTab = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
 
-  // Auto-hydrate shared files & live URL from Supabase when opening a collaborative project
-  useEffect(() => {
-    if (!isBrowserWebMode()) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await webApi.collabListFiles(project.id);
-        if (cancelled || res.items.length === 0) return;
-        const added = browserWebStore.hydrateCollabProject(project, res.items);
-        if (added > 0 && !cancelled) {
-          const tRes = await webApi.fileTree(project.id);
-          if (!cancelled) setTree(tRes.items);
-        }
-      } catch {
-        // Offline or not configured — stay quiet
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [project]);
+  // Remove duplicate hydration effect; loadTree below handles Supabase collab hydration reliably.
   useEffect(() => {
     let cancelled = false;
     const ping = async () => {
@@ -334,9 +314,19 @@ export function WebStudioView({
   }, [project.id, activePath]);
 
   const loadTree = useCallback(async () => {
+    if (isBrowserWebMode()) {
+      try {
+        const collabRes = await webApi.collabListFiles(project.id);
+        if (collabRes.items.length > 0) {
+          browserWebStore.hydrateCollabProject(project, collabRes.items);
+        }
+      } catch {
+        // Offline or not configured — fall back to local files
+      }
+    }
     const res = await webApi.fileTree(project.id);
     setTree(res.items);
-  }, [project.id]);
+  }, [project]);
 
   useEffect(() => {
     loadTree();
