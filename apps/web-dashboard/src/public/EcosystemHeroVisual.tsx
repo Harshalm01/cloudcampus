@@ -198,7 +198,7 @@ export function EcosystemHeroVisual() {
                 />
               </svg>
               <span className="mt-2 px-1.5 py-0.5 rounded bg-[#B9F4D5] text-[#090B0C] font-mono text-[9px] font-bold shadow-lg">
-                Aarav
+                Harshal
               </span>
             </div>
 
@@ -213,7 +213,7 @@ export function EcosystemHeroVisual() {
                 />
               </svg>
               <span className="mt-2 px-1.5 py-0.5 rounded bg-[#67E8F9] text-[#090B0C] font-mono text-[9px] font-bold shadow-lg">
-                Diya
+                John
               </span>
             </div>
           </div>
@@ -292,11 +292,10 @@ export function EcosystemHeroVisual() {
                 key={item.id}
                 type="button"
                 onClick={() => setFocus(item.id)}
-                className={`px-3 py-1.5 rounded-full border text-[11px] font-mono inline-flex items-center gap-1.5 shrink-0 transition-all ${
-                  isActive
+                className={`px-3 py-1.5 rounded-full border text-[11px] font-mono inline-flex items-center gap-1.5 shrink-0 transition-all ${isActive
                     ? "border-[#B9F4D5] bg-[#162922] text-[#B9F4D5]"
                     : "border-[#303735] bg-[#111416] text-[#A4AAA7]"
-                }`}
+                  }`}
               >
                 <Icon className="w-3 h-3" />
                 {item.label}
