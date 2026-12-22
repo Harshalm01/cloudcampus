@@ -923,6 +923,20 @@ export const browserWebStore = {
       throw new Error(data?.error?.message || `Vercel deployment failed (${res.status}).`);
     }
 
+    // Automatically ensure deployed site is publicly accessible (disables Vercel SSO login wall)
+    try {
+      await fetch(`https://api.vercel.com/v9/projects/${encodeURIComponent(slug)}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ssoProtection: null }),
+      });
+    } catch {
+      // Ignore if token lacks project-settings permission
+    }
+
     const pickBestHost = (aliases: string[] | undefined, fallback?: string): string | undefined => {
       if (target === "production" && aliases && aliases.length > 0) {
         return [...aliases].sort((a, b) => a.length - b.length)[0];

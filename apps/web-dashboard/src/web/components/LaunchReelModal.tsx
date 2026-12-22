@@ -415,6 +415,7 @@ export function LaunchReelModal({
   const [recording, setRecording] = useState(false);
   const [recPct, setRecPct] = useState(0);
   const [shotStatus, setShotStatus] = useState<"loading" | "ready" | "fallback">("loading");
+  const [captureStep, setCaptureStep] = useState("Connecting to live site...");
   const [captureKey, setCaptureKey] = useState(0);
   const [exportErr, setExportErr] = useState<string | null>(null);
 
@@ -448,14 +449,38 @@ export function LaunchReelModal({
         img.src = src;
       });
 
-    const tryMicrolink = async (fullPage: boolean): Promise<HTMLImageElement | null> => {
+    const buildCandidateUrls = (rawUrl: string): string[] => {
+      const list: string[] = [];
+      try {
+        const u = new URL(rawUrl);
+        const host = u.hostname;
+        // Prefer clean public alias (e.g. aerqon-website.vercel.app) over team-protected *-3folksmedia.vercel.app
+        const m = host.match(/^([a-z0-9-]+?)-(?:[a-z0-9]+)\.vercel\.app$/i);
+        if (m && m[1]) {
+          list.push(`https://${m[1]}.vercel.app`);
+        }
+        list.push(rawUrl);
+      } catch {
+        list.push(rawUrl);
+      }
+      return Array.from(new Set(list));
+    };
+
+    const tryMicrolink = async (targetUrl: string, fullPage: boolean): Promise<HTMLImageElement | null> => {
       try {
         const qs = fullPage
-          ? `url=${encodeURIComponent(url)}&screenshot=true&fullPage=true&meta=false&waitFor=1500`
-          : `url=${encodeURIComponent(url)}&screenshot=true&meta=false&waitFor=1200&viewport.width=1280&viewport.height=800`;
+          ? `url=${encodeURIComponent(targetUrl)}&screenshot=true&fullPage=true&waitFor=1500`
+          : `url=${encodeURIComponent(targetUrl)}&screenshot=true&waitFor=1200&viewport.width=1280&viewport.height=800`;
         const res = await fetch(`https://api.microlink.io/?${qs}`);
         if (!res.ok) return null;
-        const json = (await res.json()) as { data?: { screenshot?: { url?: string } } };
+        const json = (await res.json()) as {
+          data?: { title?: string; screenshot?: { url?: string } };
+        };
+        const pageTitle = String(json.data?.title || "");
+        // Reject Vercel Deployment Protection login walls!
+        if (/log\s*in\s*to\s*vercel|vercel\s*auth|deployment\s*protection|404:\s*not_found/i.test(pageTitle)) {
+          return null;
+        }
         const shotUrl = json.data?.screenshot?.url;
         if (!shotUrl) return null;
         return await loadCorsImg(shotUrl, 12000);
@@ -465,49 +490,49 @@ export function LaunchReelModal({
     };
 
     (async () => {
-      // Tier 1: Fast Microlink viewport capture (works great for 3D / GSAP / animated sites)
-      let img = await tryMicrolink(false);
-      if (img && !cancelled) {
-        siteImgRef.current = img;
-        setShotStatus("ready");
-        return;
+      const candidates = buildCandidateUrls(url);
+      for (const candidate of candidates) {
+        if (cancelled) return;
+        setCaptureStep(`Capturing ${candidate.replace(/^https?:\/\//, "")}...`);
+        // Tier 1: Fast Microlink viewport capture (checks title to reject Vercel login screens!)
+        let img = await tryMicrolink(candidate, false);
+        if (img && !cancelled) {
+          siteImgRef.current = img;
+          setShotStatus("ready");
+          setPlayingKey((k) => k + 1);
+          return;
+        }
+        // Tier 2: Microlink fullPage retry
+        setCaptureStep(`Retrying full-page capture...`);
+        img = await tryMicrolink(candidate, true);
+        if (img && !cancelled) {
+          siteImgRef.current = img;
+          setShotStatus("ready");
+          setPlayingKey((k) => k + 1);
+          return;
+        }
       }
-      // Tier 2: Thum.io live screenshot (no API key, high reliability)
+      // Tier 3: Thum.io fallback (only on clean public URL candidate)
+      const publicTarget = candidates[0] ?? url;
+      setCaptureStep("Trying backup screenshot engine...");
       try {
-        img = await loadCorsImg(
-          `https://image.thum.io/get/width/1280/crop/900/noanimate/${url}`,
+        const img = await loadCorsImg(
+          `https://image.thum.io/get/width/1280/crop/900/noanimate/${publicTarget}`,
           14000
         );
         if (!cancelled) {
           siteImgRef.current = img;
           setShotStatus("ready");
+          setPlayingKey((k) => k + 1);
           return;
         }
       } catch {
         // continue
       }
-      // Tier 3: WordPress mShots fallback
-      try {
-        img = await loadCorsImg(
-          `https://s0.wp.com/mshots/v1/${encodeURIComponent(url)}?w=1280&h=900`,
-          12000
-        );
-        if (!cancelled) {
-          siteImgRef.current = img;
-          setShotStatus("ready");
-          return;
-        }
-      } catch {
-        // continue
+      if (!cancelled) {
+        setShotStatus("fallback");
+        setPlayingKey((k) => k + 1);
       }
-      // Tier 4: Microlink fullPage retry
-      img = await tryMicrolink(true);
-      if (img && !cancelled) {
-        siteImgRef.current = img;
-        setShotStatus("ready");
-        return;
-      }
-      if (!cancelled) setShotStatus("fallback");
     })();
 
     return () => {
@@ -528,8 +553,9 @@ export function LaunchReelModal({
     img.src = objUrl;
   };
 
-  // Live looping preview
+  // Live looping preview — ONLY plays after screenshot capture completes!
   useEffect(() => {
+    if (shotStatus === "loading") return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     canvas.width = W;
@@ -554,7 +580,7 @@ export function LaunchReelModal({
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [W, H, portrait, projectName, url, framework, filesCount, author, hookText, playingKey]);
+  }, [shotStatus, W, H, portrait, projectName, url, framework, filesCount, author, hookText, playingKey]);
 
   const handleExportVideo = useCallback(async () => {
     const canvas = canvasRef.current;
@@ -703,16 +729,37 @@ export function LaunchReelModal({
           </div>
         </div>
 
-        {/* Live Video Preview Stage */}
-        <div className="rounded-2xl border border-[#303735] bg-[#090B0C] p-3 flex items-center justify-center max-h-[52vh] overflow-hidden">
-          <canvas
-            ref={canvasRef}
-            className={
-              portrait
-                ? "h-[46vh] w-auto rounded-xl border border-[#303735] shadow-2xl"
-                : "w-full h-auto max-h-[46vh] object-contain rounded-xl border border-[#303735] shadow-2xl"
-            }
-          />
+        {/* Live Video Preview Stage — Animated Capture Loader Until Ready */}
+        <div className="relative rounded-2xl border border-[#303735] bg-[#090B0C] p-3 flex items-center justify-center min-h-[300px] max-h-[52vh] overflow-hidden">
+          {shotStatus === "loading" ? (
+            <div className="py-12 flex flex-col items-center justify-center gap-4 text-center">
+              <div className="relative w-20 h-20 flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-2 border-[#303735] border-t-[#B9F4D5] animate-spin" />
+                <div className="absolute inset-2.5 rounded-full border border-dashed border-[#80DDB7]/40 animate-ping" />
+                <Clapperboard className="w-7 h-7 text-[#B9F4D5] animate-pulse" />
+              </div>
+              <div className="space-y-1">
+                <div className="font-display text-sm font-bold text-[#F4F5F2]">
+                  Preparing Your Launch Reel...
+                </div>
+                <div className="font-mono text-[11px] text-[#80DDB7]">
+                  {captureStep}
+                </div>
+              </div>
+              <p className="text-[11px] text-[#727B77] max-w-xs">
+                The reel will start playing automatically as soon as your live landing page is captured.
+              </p>
+            </div>
+          ) : (
+            <canvas
+              ref={canvasRef}
+              className={
+                portrait
+                  ? "h-[46vh] w-auto rounded-xl border border-[#303735] shadow-2xl"
+                  : "w-full h-auto max-h-[46vh] object-contain rounded-xl border border-[#303735] shadow-2xl"
+              }
+            />
+          )}
         </div>
 
         {exportErr && (
@@ -780,7 +827,7 @@ export function LaunchReelModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={recording}
+              disabled={recording || shotStatus === "loading"}
               onClick={() => setPlayingKey((k) => k + 1)}
               className="h-9 px-3.5 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-xs font-semibold text-[#F4F5F2] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
@@ -789,7 +836,7 @@ export function LaunchReelModal({
             </button>
             <button
               type="button"
-              disabled={recording}
+              disabled={recording || shotStatus === "loading"}
               onClick={handleExportVideo}
               className="h-9 px-4 rounded-lg bg-[#B9F4D5] text-[#090B0C] hover:bg-[#80DDB7] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
