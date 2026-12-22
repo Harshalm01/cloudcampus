@@ -385,6 +385,22 @@ class handler(BaseHTTPRequestHandler):
                 self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
             return
 
+        if m_col and m_col.group(2) == "file":
+            owner = self._require_user()
+            if not owner:
+                return
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            fpath = (qs.get("path", [""])[0] or "").strip()
+            if not fpath:
+                self._send_json(400, {"detail": {"code": "MISSING_PATH", "message": "path query param required"}})
+                return
+            try:
+                item = pg_db.get_collab_file(m_col.group(1), fpath)
+                self._send_json(200, {"item": item})
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
         if path == "/api/v1/web/db/status":
             self._send_json(200, {"configured": bool(pg_db.get_database_url())})
             return

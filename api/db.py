@@ -995,6 +995,28 @@ def list_collab_files(project_id: str) -> list[dict[str, Any]]:
         conn.close()
 
 
+def get_collab_file(project_id: str, path: str) -> dict[str, Any] | None:
+    conn = _app_conn()
+    try:
+        rows = conn.run(
+            """SELECT path, content, updated_by, updated_at
+               FROM cc_collab_files WHERE project_id = :pid AND path = :p LIMIT 1""",
+            pid=project_id,
+            p=path,
+        )
+        if not rows:
+            return None
+        r = rows[0]
+        return {
+            "path": str(r[0]),
+            "content": str(r[1]),
+            "updated_by": str(r[2] or ""),
+            "updated_at": str(r[3]),
+        }
+    finally:
+        conn.close()
+
+
 def sync_collab_project(owner_email: str, project: dict[str, Any], files: dict[str, str]) -> dict[str, Any]:
     pid = str(project.get("id") or "").strip()
     if not pid:

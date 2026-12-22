@@ -395,6 +395,12 @@ export const webApi = {
       `/api/v1/web/projects/${encodeURIComponent(projectId)}/collab/file`,
       { method: "PUT", body: JSON.stringify({ path, content }) }
     ),
+  collabGetFile: async (projectId: string, path: string) =>
+    webFetch<{
+      item: { path: string; content: string; updated_by: string; updated_at: string } | null;
+    }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/collab/file?path=${encodeURIComponent(path)}`
+    ),
   collabListFiles: async (projectId: string) =>
     webFetch<{
       items: { path: string; content: string; updated_by: string; updated_at: string }[];
