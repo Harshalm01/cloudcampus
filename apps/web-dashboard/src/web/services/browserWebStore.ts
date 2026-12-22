@@ -150,6 +150,43 @@ export const browserWebStore = {
     return proj;
   },
 
+  getRawFiles: (projectId: string): Record<string, string> => {
+    const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
+    return allFiles[projectId] ?? {};
+  },
+
+  hydrateCollabProject: (
+    project: WebProjectItem,
+    files: { path: string; content: string }[]
+  ): number => {
+    const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []);
+    const idx = projects.findIndex((p) => p.id === project.id);
+    if (idx >= 0) {
+      projects[idx] = {
+        ...projects[idx],
+        ...project,
+        production_url: project.production_url ?? projects[idx].production_url,
+        preview_url: project.preview_url ?? projects[idx].preview_url,
+      };
+    } else {
+      projects.unshift(project);
+    }
+    writeJson(PROJECTS_KEY, projects);
+
+    const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});
+    const existing = allFiles[project.id] ?? {};
+    let added = 0;
+    for (const f of files) {
+      if (f.path && typeof f.content === "string") {
+        if (existing[f.path] !== f.content) added += 1;
+        existing[f.path] = f.content;
+      }
+    }
+    allFiles[project.id] = existing;
+    writeJson(FILES_KEY, allFiles);
+    return added;
+  },
+
   deleteProject: (id: string) => {
     const projects = readJson<WebProjectItem[]>(PROJECTS_KEY, []).filter((p) => p.id !== id);
     const allFiles = readJson<Record<string, Record<string, string>>>(FILES_KEY, {});

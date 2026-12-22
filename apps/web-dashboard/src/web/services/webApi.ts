@@ -390,6 +390,11 @@ export const webApi = {
     webFetch<{
       items: { path: string; content: string; updated_by: string; updated_at: string }[];
     }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/collab/files`),
+  collabSyncProject: async (project: WebProjectItem, files: Record<string, string>) =>
+    webFetch<{ ok: boolean; synced_files: number }>(
+      `/api/v1/web/projects/${encodeURIComponent(project.id)}/collab/sync`,
+      { method: "POST", body: JSON.stringify({ project, files }) }
+    ),
   deploy: async (projectId: string, target: "production" | "preview" = "production", customName?: string) =>
     isBrowserWebMode()
       ? browserWebStore.deploy(projectId, target, customName)

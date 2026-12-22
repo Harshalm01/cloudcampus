@@ -30,7 +30,7 @@ except ImportError:
 
 _DB_LINK_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/databases(?:/([^/]+))?(?:/(test|tables|schema|query))?$")
 _MEMBERS_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/members(?:/([^/]+))?$")
-_COLLAB_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/collab/(presence|files|file)$")
+_COLLAB_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/collab/(presence|files|file|sync)$")
 
 
 def _send_collab_invite_email(
@@ -593,6 +593,20 @@ class handler(BaseHTTPRequestHandler):
             return
 
         m_col = _COLLAB_RE.match(path)
+        if m_col and m_col.group(2) == "sync":
+            owner = self._require_user()
+            if not owner:
+                return
+            body = self._read_json()
+            proj = body.get("project") if isinstance(body.get("project"), dict) else {}
+            proj["id"] = m_col.group(1)
+            files = body.get("files") if isinstance(body.get("files"), dict) else {}
+            try:
+                self._send_json(200, pg_db.sync_collab_project(owner, proj, files))
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
         if m_col and m_col.group(2) == "presence":
             owner = self._require_user()
             if not owner:

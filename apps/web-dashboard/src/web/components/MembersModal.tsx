@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, Clock, Crown, Loader2, Mail, RefreshCw, Shield, Trash2, UserPlus, Users, X, XCircle } from "lucide-react";
-import { webApi } from "../services/webApi";
+import { webApi, type WebProjectItem } from "../services/webApi";
+import { browserWebStore, isBrowserWebMode } from "../services/browserWebStore";
 
 interface MemberRow {
   id: string;
@@ -15,13 +16,14 @@ interface MemberRow {
 }
 
 interface MembersModalProps {
+  project: WebProjectItem;
   projectId: string;
   projectName: string;
   onCountChange?: (count: number) => void;
   onClose: () => void;
 }
 
-export function MembersModal({ projectId, projectName, onCountChange, onClose }: MembersModalProps) {
+export function MembersModal({ project, projectId, projectName, onCountChange, onClose }: MembersModalProps) {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [maxMembers, setMaxMembers] = useState(5);
@@ -40,6 +42,13 @@ export function MembersModal({ projectId, projectName, onCountChange, onClose }:
       setIsAdmin(res.is_admin);
       setMaxMembers(res.max_members || 5);
       onCountChange?.(res.items.filter((m) => m.status !== "declined").length);
+      // Admin auto-pushes latest files & live deploy URL so invited friends always see everything
+      if (res.is_admin && isBrowserWebMode()) {
+        const localFiles = browserWebStore.getRawFiles(projectId);
+        if (Object.keys(localFiles).length > 0) {
+          webApi.collabSyncProject(project, localFiles).catch(() => {});
+        }
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not load members. Ensure Supabase DATABASE_URL is connected.");
     } finally {
@@ -61,6 +70,13 @@ export function MembersModal({ projectId, projectName, onCountChange, onClose }:
     setErr(null);
     setMsg(null);
     try {
+      // Push full project snapshot + live URL before sending invite so friend immediately sees all files
+      if (isBrowserWebMode()) {
+        const localFiles = browserWebStore.getRawFiles(projectId);
+        if (Object.keys(localFiles).length > 0) {
+          await webApi.collabSyncProject(project, localFiles).catch(() => {});
+        }
+      }
       const res = await webApi.collabInviteMember(projectId, projectName, target);
       setEmailInput("");
       setMsg(

@@ -973,3 +973,53 @@ def list_collab_files(project_id: str) -> list[dict[str, Any]]:
     finally:
         conn.close()
 
+
+def sync_collab_project(owner_email: str, project: dict[str, Any], files: dict[str, str]) -> dict[str, Any]:
+    pid = str(project.get("id") or "").strip()
+    if not pid:
+        raise ValueError("Project id required.")
+    conn = _app_conn()
+    try:
+        conn.run(
+            """INSERT INTO cc_projects (id, owner_email, name, framework, repo_full_name, branch, production_url, preview_url, updated_at)
+               VALUES (:id, :owner, :name, :fw, :repo, :br, :prod, :prev, NOW())
+               ON CONFLICT (id) DO UPDATE SET
+                 name = EXCLUDED.name,
+                 framework = EXCLUDED.framework,
+                 repo_full_name = EXCLUDED.repo_full_name,
+                 branch = EXCLUDED.branch,
+                 production_url = COALESCE(EXCLUDED.production_url, cc_projects.production_url),
+                 preview_url = COALESCE(EXCLUDED.preview_url, cc_projects.preview_url),
+                 updated_at = NOW()""",
+            id=pid,
+            owner=owner_email.lower(),
+            name=str(project.get("name") or pid),
+            fw=str(project.get("framework") or "blank"),
+            repo=project.get("repo_full_name"),
+            br=str(project.get("branch") or "main"),
+            prod=project.get("production_url"),
+            prev=project.get("preview_url"),
+        )
+        synced = 0
+        for path, content in list(files.items())[:180]:
+            if not isinstance(path, str) or not isinstance(content, str):
+                continue
+            if len(content) > 250_000:
+                continue
+            conn.run(
+                """INSERT INTO cc_collab_files (project_id, path, content, updated_by, updated_at)
+                   VALUES (:pid, :path, :content, :by, NOW())
+                   ON CONFLICT (project_id, path) DO UPDATE SET
+                     content = EXCLUDED.content,
+                     updated_by = EXCLUDED.updated_by,
+                     updated_at = NOW()""",
+                pid=pid,
+                path=path,
+                content=content,
+                by=owner_email.lower(),
+            )
+            synced += 1
+        return {"ok": True, "synced_files": synced}
+    finally:
+        conn.close()
+

@@ -288,7 +288,27 @@ export function WebStudioView({
 
   const activeTab = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
 
-  // Live collaboration presence heartbeat (every 3.5s)
+  // Auto-hydrate shared files & live URL from Supabase when opening a collaborative project
+  useEffect(() => {
+    if (!isBrowserWebMode()) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await webApi.collabListFiles(project.id);
+        if (cancelled || res.items.length === 0) return;
+        const added = browserWebStore.hydrateCollabProject(project, res.items);
+        if (added > 0 && !cancelled) {
+          const tRes = await webApi.fileTree(project.id);
+          if (!cancelled) setTree(tRes.items);
+        }
+      } catch {
+        // Offline or not configured — stay quiet
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [project]);
   useEffect(() => {
     let cancelled = false;
     const ping = async () => {
@@ -587,6 +607,15 @@ export function WebStudioView({
                   url: finalUrl,
                   durationSec: Math.max(1, Math.round((Date.now() - deployStartRef.current) / 1000)),
                 });
+                // Sync latest deployed URL & workspace files so all collaborators see the live version
+                if (isBrowserWebMode()) {
+                  webApi
+                    .collabSyncProject(
+                      { ...project, production_url: finalUrl },
+                      browserWebStore.getRawFiles(project.id)
+                    )
+                    .catch(() => {});
+                }
               }
             } else {
               setPublicUrl(null);
@@ -1494,6 +1523,7 @@ export function WebStudioView({
 
       {membersOpen && (
         <MembersModal
+          project={project}
           projectId={project.id}
           projectName={project.name}
           onCountChange={setMemberCount}
