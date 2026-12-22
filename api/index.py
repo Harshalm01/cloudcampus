@@ -30,7 +30,7 @@ except ImportError:
 
 _DB_LINK_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/databases(?:/([^/]+))?(?:/(test|tables|schema|query))?$")
 _MEMBERS_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/members(?:/([^/]+))?$")
-_COLLAB_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/collab/(presence|files|file|sync)$")
+_COLLAB_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/collab/(presence|files|file|sync|activity)$")
 
 
 def _send_collab_invite_email(
@@ -365,6 +365,16 @@ class handler(BaseHTTPRequestHandler):
             return
 
         m_col = _COLLAB_RE.match(path)
+        if m_col and m_col.group(2) == "activity":
+            owner = self._require_user()
+            if not owner:
+                return
+            try:
+                self._send_json(200, {"items": pg_db.list_activity(m_col.group(1))})
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
         if m_col and m_col.group(2) == "files":
             owner = self._require_user()
             if not owner:
@@ -593,6 +603,29 @@ class handler(BaseHTTPRequestHandler):
             return
 
         m_col = _COLLAB_RE.match(path)
+        if m_col and m_col.group(2) == "activity":
+            owner = self._require_user()
+            if not owner:
+                return
+            tok = self._extract_session_token()
+            sess = _verify_token(tok) if tok else None
+            aname = str((sess or {}).get("name") or owner.split("@", 1)[0])
+            body = self._read_json()
+            try:
+                self._send_json(
+                    200,
+                    pg_db.log_activity(
+                        project_id=m_col.group(1),
+                        actor_email=owner,
+                        actor_name=aname,
+                        action=str(body.get("action") or "updated"),
+                        detail=str(body.get("detail") or ""),
+                    ),
+                )
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
         if m_col and m_col.group(2) == "sync":
             owner = self._require_user()
             if not owner:
@@ -624,6 +657,8 @@ class handler(BaseHTTPRequestHandler):
                     cursor_line=int(body.get("cursor_line") or 1),
                     cursor_col=int(body.get("cursor_col") or 1),
                     color=str(body.get("color") or "#80DDB7"),
+                    mouse_x=float(body.get("mouse_x") if body.get("mouse_x") is not None else -1),
+                    mouse_y=float(body.get("mouse_y") if body.get("mouse_y") is not None else -1),
                 )
                 self._send_json(200, {"peers": peers, "self_email": owner})
             except Exception as exc:

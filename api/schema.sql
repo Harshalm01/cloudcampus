@@ -119,3 +119,15 @@ CREATE TABLE IF NOT EXISTS cc_collab_files (
   PRIMARY KEY (project_id, path)
 );
 
+CREATE TABLE IF NOT EXISTS cc_activity_log (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  actor_email TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_cc_activity_project ON cc_activity_log (project_id, created_at DESC);
+

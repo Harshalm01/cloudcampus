@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, GitCommitHorizontal, Loader2, Monitor, Play, Plus, RefreshCw, Rocket, Save, Smartphone, Tablet, Trash2, Upload, Users, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, GitCommitHorizontal, Headphones, Loader2, Lock, Monitor, Play, Plus, RefreshCw, Rocket, Save, Smartphone, Tablet, Trash2, Upload, Users, X } from "lucide-react";
 import { FileExplorer } from "../studio/components/FileExplorer";
 import type { StudioTreeNode } from "../studio/services/studioApi";
 import { webApi, type WebProjectItem } from "./services/webApi";
@@ -246,6 +246,7 @@ export function WebStudioView({
   const [certOpen, setCertOpen] = useState(false);
   const [reelOpen, setReelOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [huddleOpen, setHuddleOpen] = useState(false);
   const [memberCount, setMemberCount] = useState(1);
   const [peers, setPeers] = useState<
     {
@@ -255,9 +256,12 @@ export function WebStudioView({
       cursor_line: number;
       cursor_col: number;
       color: string;
+      mouse_x?: number;
+      mouse_y?: number;
     }[]
   >([]);
   const cursorPosRef = useRef<{ line: number; col: number }>({ line: 1, col: 1 });
+  const mousePosRef = useRef<{ x: number; y: number }>({ x: -1, y: -1 });
   const [dbGate, setDbGate] = useState<{ missingKeys: string[]; reasons: string[] } | null>(null);
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
@@ -297,6 +301,8 @@ export function WebStudioView({
           active_file: activePath ?? "",
           cursor_line: cursorPosRef.current.line,
           cursor_col: cursorPosRef.current.col,
+          mouse_x: mousePosRef.current.x,
+          mouse_y: mousePosRef.current.y,
         });
         if (!cancelled) {
           setPeers(res.peers.filter((p) => p.user_email !== res.self_email));
@@ -306,7 +312,7 @@ export function WebStudioView({
       }
     };
     ping();
-    const iv = window.setInterval(ping, 3500);
+    const iv = window.setInterval(ping, 1500);
     return () => {
       cancelled = true;
       window.clearInterval(iv);
@@ -377,6 +383,7 @@ export function WebStudioView({
         setSaveState("saved");
         // Best-effort sync to shared Supabase collab workspace
         webApi.collabSaveFile(project.id, tab.path, tab.content).catch(() => {});
+        webApi.collabLogActivity(project.id, "edited & saved", tab.path).catch(() => {});
       } catch (err) {
         setSaveState("error");
         const msg = err instanceof Error ? err.message : "";
@@ -606,6 +613,7 @@ export function WebStudioView({
                     )
                     .catch(() => {});
                 }
+                webApi.collabLogActivity(project.id, "deployed live", finalUrl).catch(() => {});
               }
             } else {
               setPublicUrl(null);
@@ -642,7 +650,50 @@ export function WebStudioView({
   }, [refreshPreview]);
 
   return (
-    <div className="h-full w-full flex flex-col bg-[#090B0C] text-[#F4F5F2] overflow-hidden">
+    <div
+      className="relative h-full w-full flex flex-col bg-[#090B0C] text-[#F4F5F2] overflow-hidden"
+      onMouseMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          mousePosRef.current = {
+            x: Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10,
+            y: Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10,
+          };
+        }
+      }}
+    >
+      {/* Real-Time Figma-Style Floating Live Cursors (Admin & All Members) */}
+      <div className="pointer-events-none absolute inset-0 z-[55] overflow-hidden">
+        {peers
+          .filter((p) => typeof p.mouse_x === "number" && typeof p.mouse_y === "number" && p.mouse_x >= 0 && p.mouse_y >= 0)
+          .map((p) => (
+            <div
+              key={`cur_${p.user_email}`}
+              style={{
+                left: `${p.mouse_x}%`,
+                top: `${p.mouse_y}%`,
+                transition: "left 300ms linear, top 300ms linear",
+              }}
+              className="absolute -translate-x-0.5 -translate-y-0.5 flex items-start gap-1"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="drop-shadow-md shrink-0">
+                <path
+                  d="M1 1L6.2 14L8.4 8.4L14 6.2L1 1Z"
+                  fill={p.color || "#B9F4D5"}
+                  stroke="#090B0C"
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span
+                className="mt-2 px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold text-[#090B0C] shadow-lg whitespace-nowrap"
+                style={{ backgroundColor: p.color || "#B9F4D5" }}
+              >
+                {p.user_name}
+              </span>
+            </div>
+          ))}
+      </div>
       {/* Web Studio Top Bar */}
       <div className="min-h-[3.5rem] py-2 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -675,6 +726,21 @@ export function WebStudioView({
               <Save className="w-3.5 h-3.5 text-[#80DDB7]" /> Save
             </button>
           )}
+          {/* Huddle Voice Room Button (#5 · Free Jitsi Audio) */}
+          <button
+            type="button"
+            onClick={() => setHuddleOpen((v) => !v)}
+            className={`h-9 px-3 rounded-xl border font-semibold cc-studio-btn inline-flex items-center gap-1.5 cursor-pointer ${
+              huddleOpen
+                ? "border-[#B9F4D5] bg-[#162922] text-[#B9F4D5]"
+                : "border-[#303735] bg-[#191D20] text-[#F4F5F2] hover:border-[#B9F4D5]"
+            }`}
+            title="Start or join live project voice huddle"
+          >
+            <Headphones className="w-4 h-4 text-[#80DDB7]" />
+            <span>Huddle</span>
+          </button>
+
           {/* Members Button (Real-Time Collaboration · Max 5) */}
           <button
             type="button"
@@ -1127,6 +1193,25 @@ export function WebStudioView({
                     ))}
                   </div>
                 )}
+                {/* #4 File Lock Protection Banner */}
+                {(() => {
+                  const conflictPeers = peers.filter(
+                    (p) => p.active_file && p.active_file === activeTab.path
+                  );
+                  if (conflictPeers.length === 0) return null;
+                  return (
+                    <div className="px-3 py-1.5 bg-[#2A2210] border-b border-[#FCD34D]/40 flex items-center gap-2 text-[11px] font-mono text-[#FCD34D] shrink-0">
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Editing Now:{" "}
+                        <strong>{conflictPeers.map((p) => p.user_name).join(", ")}</strong>{" "}
+                        {conflictPeers.length === 1 ? "is" : "are"} also inside{" "}
+                        <span className="underline">{activeTab.path}</span> (line{" "}
+                        {conflictPeers[0].cursor_line}) — coordinate to avoid overwriting.
+                      </span>
+                    </div>
+                  );
+                })()}
                 <div className="flex-1 min-h-0">
                   <Suspense fallback={<div className="p-6 text-xs font-mono text-[#71717A]">Loading Monaco...</div>}>
                     <MonacoEditor
@@ -1520,6 +1605,46 @@ export function WebStudioView({
           onClose={() => setMembersOpen(false)}
         />
       )}
+
+      {/* #5 Floating Live Voice Huddle Room (Jitsi Meet · ₹0, Zero Signup) */}
+      {huddleOpen && (() => {
+        const roomSlug = `campuscloud-${project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${project.id.slice(-6)}`;
+        const roomUrl = `https://meet.jit.si/${roomSlug}#config.startWithAudioMuted=false&config.startWithVideoMuted=true&config.prejoinPageEnabled=false`;
+        return (
+          <div className="fixed bottom-16 right-5 z-[60] w-[360px] max-w-[92vw] rounded-2xl border border-[#80DDB7]/50 bg-[#111416] shadow-2xl overflow-hidden cc-drawer-slide">
+            <div className="h-10 px-3 bg-[#162922] border-b border-[#303735] flex items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-2 font-mono font-semibold text-[#B9F4D5]">
+                <Headphones className="w-3.5 h-3.5" /> Live Huddle · {project.name}
+              </span>
+              <div className="flex items-center gap-1">
+                <a
+                  href={`https://meet.jit.si/${roomSlug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-1 text-[#80DDB7] hover:text-white"
+                  title="Pop out voice room"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setHuddleOpen(false)}
+                  className="p-1 text-[#FCA5A5] hover:text-white cursor-pointer"
+                  title="Leave huddle"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <iframe
+              title="Campus Cloud Voice Huddle"
+              src={roomUrl}
+              allow="camera; microphone; fullscreen; display-capture; autoplay"
+              className="w-full h-64 bg-[#090B0C] border-0"
+            />
+          </div>
+        );
+      })()}
     </div>
   );
 }

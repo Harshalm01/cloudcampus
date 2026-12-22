@@ -364,7 +364,14 @@ export const webApi = {
     ),
   collabHeartbeat: async (
     projectId: string,
-    payload: { active_file: string; cursor_line: number; cursor_col: number; color?: string }
+    payload: {
+      active_file: string;
+      cursor_line: number;
+      cursor_col: number;
+      color?: string;
+      mouse_x?: number;
+      mouse_y?: number;
+    }
   ) =>
     webFetch<{
       peers: {
@@ -374,6 +381,8 @@ export const webApi = {
         cursor_line: number;
         cursor_col: number;
         color: string;
+        mouse_x?: number;
+        mouse_y?: number;
         last_seen_at: string;
       }[];
       self_email: string;
@@ -394,6 +403,22 @@ export const webApi = {
     webFetch<{ ok: boolean; synced_files: number }>(
       `/api/v1/web/projects/${encodeURIComponent(project.id)}/collab/sync`,
       { method: "POST", body: JSON.stringify({ project, files }) }
+    ),
+  collabActivity: async (projectId: string) =>
+    webFetch<{
+      items: {
+        id: string;
+        actor_email: string;
+        actor_name: string;
+        action: string;
+        detail: string;
+        created_at: string;
+      }[];
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/collab/activity`),
+  collabLogActivity: async (projectId: string, action: string, detail = "") =>
+    webFetch<{ id: string; ok: boolean }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/collab/activity`,
+      { method: "POST", body: JSON.stringify({ action, detail }) }
     ),
   deploy: async (projectId: string, target: "production" | "preview" = "production", customName?: string) =>
     isBrowserWebMode()

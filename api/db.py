@@ -365,9 +365,13 @@ def _ensure_schema(conn) -> None:
             cursor_line INTEGER DEFAULT 1,
             cursor_col INTEGER DEFAULT 1,
             color TEXT NOT NULL DEFAULT '#80DDB7',
+            mouse_x REAL DEFAULT -1,
+            mouse_y REAL DEFAULT -1,
             last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (project_id, user_email)
         )""",
+        """ALTER TABLE cc_collab_presence ADD COLUMN IF NOT EXISTS mouse_x REAL DEFAULT -1""",
+        """ALTER TABLE cc_collab_presence ADD COLUMN IF NOT EXISTS mouse_y REAL DEFAULT -1""",
         """CREATE TABLE IF NOT EXISTS cc_collab_files (
             project_id TEXT NOT NULL,
             path TEXT NOT NULL,
@@ -375,6 +379,15 @@ def _ensure_schema(conn) -> None:
             updated_by TEXT,
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (project_id, path)
+        )""",
+        """CREATE TABLE IF NOT EXISTS cc_activity_log (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            actor_email TEXT NOT NULL,
+            actor_name TEXT NOT NULL,
+            action TEXT NOT NULL,
+            detail TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )""",
     ]
     for s in stmts:
@@ -890,18 +903,22 @@ def heartbeat_presence(
     cursor_line: int,
     cursor_col: int,
     color: str = "#80DDB7",
+    mouse_x: float = -1,
+    mouse_y: float = -1,
 ) -> list[dict[str, Any]]:
     conn = _app_conn()
     try:
         conn.run(
-            """INSERT INTO cc_collab_presence (project_id, user_email, user_name, active_file, cursor_line, cursor_col, color, last_seen_at)
-               VALUES (:pid, :email, :name, :file, :line, :col, :color, NOW())
+            """INSERT INTO cc_collab_presence (project_id, user_email, user_name, active_file, cursor_line, cursor_col, color, mouse_x, mouse_y, last_seen_at)
+               VALUES (:pid, :email, :name, :file, :line, :col, :color, :mx, :my, NOW())
                ON CONFLICT (project_id, user_email) DO UPDATE SET
                  user_name = EXCLUDED.user_name,
                  active_file = EXCLUDED.active_file,
                  cursor_line = EXCLUDED.cursor_line,
                  cursor_col = EXCLUDED.cursor_col,
                  color = EXCLUDED.color,
+                 mouse_x = EXCLUDED.mouse_x,
+                 mouse_y = EXCLUDED.mouse_y,
                  last_seen_at = NOW()""",
             pid=project_id,
             email=user_email.lower(),
@@ -910,9 +927,11 @@ def heartbeat_presence(
             line=max(1, int(cursor_line or 1)),
             col=max(1, int(cursor_col or 1)),
             color=color,
+            mx=float(mouse_x),
+            my=float(mouse_y),
         )
         rows = conn.run(
-            """SELECT user_email, user_name, active_file, cursor_line, cursor_col, color, last_seen_at
+            """SELECT user_email, user_name, active_file, cursor_line, cursor_col, color, mouse_x, mouse_y, last_seen_at
                FROM cc_collab_presence
                WHERE project_id = :pid AND last_seen_at > NOW() - INTERVAL '20 seconds'
                ORDER BY last_seen_at DESC""",
@@ -926,7 +945,9 @@ def heartbeat_presence(
                 "cursor_line": int(r[3] or 1),
                 "cursor_col": int(r[4] or 1),
                 "color": str(r[5] or "#80DDB7"),
-                "last_seen_at": str(r[6]),
+                "mouse_x": float(r[6] if r[6] is not None else -1),
+                "mouse_y": float(r[7] if r[7] is not None else -1),
+                "last_seen_at": str(r[8]),
             }
             for r in rows
         ]
@@ -1004,7 +1025,7 @@ def sync_collab_project(owner_email: str, project: dict[str, Any], files: dict[s
             {
                 "project_id": pid,
                 "path": path,
-                "content": content,
+                "content": content.replace("\x00", ""),
                 "updated_by": owner_email.lower(),
             }
             for path, content in list(files.items())[:180]
@@ -1028,6 +1049,52 @@ def sync_collab_project(owner_email: str, project: dict[str, Any], files: dict[s
                 payload=json.dumps(rows_payload),
             )
         return {"ok": True, "synced_files": len(rows_payload)}
+    finally:
+        conn.close()
+
+
+def log_activity(project_id: str, actor_email: str, actor_name: str, action: str, detail: str = "") -> dict[str, Any]:
+    conn = _app_conn()
+    try:
+        aid = f"act_{secrets.token_hex(6)}"
+        conn.run(
+            """INSERT INTO cc_activity_log (id, project_id, actor_email, actor_name, action, detail)
+               VALUES (:id, :pid, :email, :name, :action, :detail)""",
+            id=aid,
+            pid=project_id,
+            email=actor_email.lower(),
+            name=actor_name or actor_email.split("@", 1)[0],
+            action=action.strip()[:60],
+            detail=detail.strip()[:220],
+        )
+        return {"id": aid, "ok": True}
+    finally:
+        conn.close()
+
+
+def list_activity(project_id: str, limit: int = 40) -> list[dict[str, Any]]:
+    conn = _app_conn()
+    try:
+        rows = conn.run(
+            """SELECT id, actor_email, actor_name, action, detail, created_at
+               FROM cc_activity_log
+               WHERE project_id = :pid
+               ORDER BY created_at DESC
+               LIMIT :lim""",
+            pid=project_id,
+            lim=min(100, max(1, limit)),
+        )
+        return [
+            {
+                "id": str(r[0]),
+                "actor_email": str(r[1]),
+                "actor_name": str(r[2]),
+                "action": str(r[3]),
+                "detail": str(r[4] or ""),
+                "created_at": str(r[5]),
+            }
+            for r in rows
+        ]
     finally:
         conn.close()
 
