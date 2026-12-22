@@ -323,8 +323,9 @@ export function WebStudioView({
     if (isBrowserWebMode()) {
       try {
         const collabRes = await webApi.collabListFiles(project.id);
-        if (collabRes.items.length > 0) {
-          browserWebStore.hydrateCollabProject(project, collabRes.items);
+        const codeFiles = collabRes.items.filter((f) => f.path !== "__campuscloud_sketch__.json");
+        if (codeFiles.length > 0) {
+          browserWebStore.hydrateCollabProject(project, codeFiles);
         }
       } catch {
         // Offline or not configured — fall back to local files
@@ -1403,6 +1404,7 @@ export function WebStudioView({
 
         {rightDrawer === "sketch" && (
           <WhiteboardDrawer
+            projectId={project.id}
             projectName={project.name}
             onClose={() => setRightDrawer(null)}
           />

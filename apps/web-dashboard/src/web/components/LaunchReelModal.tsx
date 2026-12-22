@@ -450,18 +450,17 @@ export function LaunchReelModal({
       });
 
     const buildCandidateUrls = (rawUrl: string): string[] => {
-      const list: string[] = [];
+      const bust = `_cc=${Date.now()}`;
+      const withBust = (u: string) => `${u}${u.includes("?") ? "&" : "?"}${bust}`;
+      const list: string[] = [withBust(rawUrl), rawUrl];
       try {
         const u = new URL(rawUrl);
-        const host = u.hostname;
-        // Prefer clean public alias (e.g. aerqon-website.vercel.app) over team-protected *-3folksmedia.vercel.app
-        const m = host.match(/^([a-z0-9-]+?)-(?:[a-z0-9]+)\.vercel\.app$/i);
+        const m = u.hostname.match(/^([a-z0-9-]+?)-(?:[a-z0-9]+)\.vercel\.app$/i);
         if (m && m[1]) {
-          list.push(`https://${m[1]}.vercel.app`);
+          list.push(withBust(`https://${m[1]}.vercel.app`));
         }
-        list.push(rawUrl);
       } catch {
-        list.push(rawUrl);
+        // ignore
       }
       return Array.from(new Set(list));
     };
