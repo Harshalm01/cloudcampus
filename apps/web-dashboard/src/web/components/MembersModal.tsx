@@ -46,7 +46,12 @@ export function MembersModal({ project, projectId, projectName, onCountChange, o
       if (res.is_admin && isBrowserWebMode()) {
         const localFiles = browserWebStore.getRawFiles(projectId);
         if (Object.keys(localFiles).length > 0) {
-          webApi.collabSyncProject(project, localFiles).catch(() => {});
+          webApi
+            .collabSyncProject(project, localFiles)
+            .then((sr) => setMsg(`Synced ${sr.synced_files} file(s) & live URL to all members.`))
+            .catch((se) =>
+              setErr(se instanceof Error ? `Sync failed: ${se.message}` : "Failed to sync files to Supabase.")
+            );
         }
       }
     } catch (e) {

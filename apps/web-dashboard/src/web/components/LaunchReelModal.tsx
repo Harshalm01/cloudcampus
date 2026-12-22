@@ -415,61 +415,105 @@ export function LaunchReelModal({
   const [recording, setRecording] = useState(false);
   const [recPct, setRecPct] = useState(0);
   const [shotStatus, setShotStatus] = useState<"loading" | "ready" | "fallback">("loading");
+  const [captureKey, setCaptureKey] = useState(0);
   const [exportErr, setExportErr] = useState<string | null>(null);
 
   const portrait = aspect === "9:16";
   const W = portrait ? 720 : 1280;
   const H = portrait ? 1280 : 720;
 
-  // Auto-capture real live website landing page screenshot (free Microlink API -> WP mShots fallback)
+  // Auto-capture real live website landing page screenshot (4-tier free CORS-safe waterfall)
   useEffect(() => {
     let cancelled = false;
+    siteImgRef.current = null;
     setShotStatus("loading");
 
-    const loadCorsImg = (src: string): Promise<HTMLImageElement> =>
+    const loadCorsImg = (src: string, timeoutMs = 12000): Promise<HTMLImageElement> =>
       new Promise((resolve, reject) => {
         const img = new Image();
         img.crossOrigin = "anonymous";
-        img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error("img failed"));
+        const t = window.setTimeout(() => reject(new Error("img timeout")), timeoutMs);
+        img.onload = () => {
+          window.clearTimeout(t);
+          if (img.naturalWidth >= 200 && img.naturalHeight >= 150) {
+            resolve(img);
+          } else {
+            reject(new Error("placeholder image"));
+          }
+        };
+        img.onerror = () => {
+          window.clearTimeout(t);
+          reject(new Error("img failed"));
+        };
         img.src = src;
       });
 
-    (async () => {
+    const tryMicrolink = async (fullPage: boolean): Promise<HTMLImageElement | null> => {
       try {
-        const metaUrl = `https://api.microlink.io/?url=${encodeURIComponent(url)}&screenshot=true&fullPage=true&meta=false&waitFor=1500`;
-        const res = await fetch(metaUrl);
-        if (res.ok) {
-          const json = (await res.json()) as { data?: { screenshot?: { url?: string } } };
-          const shotUrl = json.data?.screenshot?.url;
-          if (shotUrl) {
-            const img = await loadCorsImg(shotUrl);
-            if (!cancelled) {
-              siteImgRef.current = img;
-              setShotStatus("ready");
-            }
-            return;
-          }
-        }
+        const qs = fullPage
+          ? `url=${encodeURIComponent(url)}&screenshot=true&fullPage=true&meta=false&waitFor=1500`
+          : `url=${encodeURIComponent(url)}&screenshot=true&meta=false&waitFor=1200&viewport.width=1280&viewport.height=800`;
+        const res = await fetch(`https://api.microlink.io/?${qs}`);
+        if (!res.ok) return null;
+        const json = (await res.json()) as { data?: { screenshot?: { url?: string } } };
+        const shotUrl = json.data?.screenshot?.url;
+        if (!shotUrl) return null;
+        return await loadCorsImg(shotUrl, 12000);
       } catch {
-        // try fallback
+        return null;
       }
+    };
+
+    (async () => {
+      // Tier 1: Fast Microlink viewport capture (works great for 3D / GSAP / animated sites)
+      let img = await tryMicrolink(false);
+      if (img && !cancelled) {
+        siteImgRef.current = img;
+        setShotStatus("ready");
+        return;
+      }
+      // Tier 2: Thum.io live screenshot (no API key, high reliability)
       try {
-        const fallback = `https://s0.wp.com/mshots/v1/${encodeURIComponent(url)}?w=1280&h=1600`;
-        const img = await loadCorsImg(fallback);
+        img = await loadCorsImg(
+          `https://image.thum.io/get/width/1280/crop/900/noanimate/${url}`,
+          14000
+        );
         if (!cancelled) {
           siteImgRef.current = img;
           setShotStatus("ready");
+          return;
         }
       } catch {
-        if (!cancelled) setShotStatus("fallback");
+        // continue
       }
+      // Tier 3: WordPress mShots fallback
+      try {
+        img = await loadCorsImg(
+          `https://s0.wp.com/mshots/v1/${encodeURIComponent(url)}?w=1280&h=900`,
+          12000
+        );
+        if (!cancelled) {
+          siteImgRef.current = img;
+          setShotStatus("ready");
+          return;
+        }
+      } catch {
+        // continue
+      }
+      // Tier 4: Microlink fullPage retry
+      img = await tryMicrolink(true);
+      if (img && !cancelled) {
+        siteImgRef.current = img;
+        setShotStatus("ready");
+        return;
+      }
+      if (!cancelled) setShotStatus("fallback");
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [url, captureKey]);
 
   const handleUploadScreenshot = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -699,6 +743,15 @@ export function LaunchReelModal({
               onChange={handleUploadScreenshot}
               className="hidden"
             />
+            <button
+              type="button"
+              disabled={recording || shotStatus === "loading"}
+              onClick={() => setCaptureKey((k) => k + 1)}
+              className="h-9 px-3 rounded-lg border border-[#303735] bg-[#191D20] hover:border-[#B9F4D5] text-xs font-medium text-[#B9F4D5] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${shotStatus === "loading" ? "animate-spin" : ""}`} />
+              {shotStatus === "loading" ? "Capturing..." : "Re-Capture"}
+            </button>
             <button
               type="button"
               disabled={recording}

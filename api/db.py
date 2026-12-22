@@ -1000,26 +1000,34 @@ def sync_collab_project(owner_email: str, project: dict[str, Any], files: dict[s
             prod=project.get("production_url"),
             prev=project.get("preview_url"),
         )
-        synced = 0
-        for path, content in list(files.items())[:180]:
-            if not isinstance(path, str) or not isinstance(content, str):
-                continue
-            if len(content) > 250_000:
-                continue
+        rows_payload = [
+            {
+                "project_id": pid,
+                "path": path,
+                "content": content,
+                "updated_by": owner_email.lower(),
+            }
+            for path, content in list(files.items())[:180]
+            if isinstance(path, str) and isinstance(content, str) and len(content) <= 250_000
+        ]
+        if rows_payload:
+            # Single round-trip batch upsert via json_to_recordset (sub-second even for 150+ files!)
             conn.run(
                 """INSERT INTO cc_collab_files (project_id, path, content, updated_by, updated_at)
-                   VALUES (:pid, :path, :content, :by, NOW())
+                   SELECT project_id, path, content, updated_by, NOW()
+                   FROM json_to_recordset(CAST(:payload AS json)) AS t(
+                     project_id TEXT,
+                     path TEXT,
+                     content TEXT,
+                     updated_by TEXT
+                   )
                    ON CONFLICT (project_id, path) DO UPDATE SET
                      content = EXCLUDED.content,
                      updated_by = EXCLUDED.updated_by,
                      updated_at = NOW()""",
-                pid=pid,
-                path=path,
-                content=content,
-                by=owner_email.lower(),
+                payload=json.dumps(rows_payload),
             )
-            synced += 1
-        return {"ok": True, "synced_files": synced}
+        return {"ok": True, "synced_files": len(rows_payload)}
     finally:
         conn.close()
 
