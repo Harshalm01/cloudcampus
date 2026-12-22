@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { ArrowRight, Menu, Sparkles, X } from "lucide-react";
+import { ScrollProgressBar } from "./ScrollMotion";
+import { DeveloperCredit } from "./DeveloperCredit";
 
 interface PublicLayoutProps {
   children: ReactNode;
@@ -60,6 +62,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
 
   return (
     <div className="min-h-screen bg-[#07090A] text-[#F4F5F2] flex flex-col selection:bg-[#B9F4D5]/25 selection:text-[#F4F5F2] overflow-x-hidden">
+      <ScrollProgressBar />
       {/* Floating Glass Navbar */}
       <header className="sticky top-0 z-40 border-b border-[#303735]/70 bg-[#07090A]/80 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
@@ -273,8 +276,8 @@ export function PublicLayout({ children }: PublicLayoutProps) {
             </div>
           </div>
 
-          <div className="mt-12 pt-6 border-t border-[#303735]/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#727B77]">
-            <span>CAMPUS CLOUD — Browser-native developer cloud &amp; collaboration studio.</span>
+          <div className="mt-12 pt-6 border-t border-[#303735]/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#727B77]">
+            <DeveloperCredit />
             <span className="font-mono text-[#80DDB7]">
               100% Online · Real-Time · Zero Installs
             </span>

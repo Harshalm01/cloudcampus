@@ -22,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { EcosystemHeroVisual } from "../EcosystemHeroVisual";
+import { ScrollReveal } from "../ScrollMotion";
 
 function setCardGlow(e: MouseEvent<HTMLElement>) {
   const rect = e.currentTarget.getBoundingClientRect();
@@ -298,6 +299,7 @@ export function HomePage() {
       {/* FLAGSHIP KEY FEATURES — 6 ANIMATED SPOTLIGHT CARDS */}
       <section className="relative border-b border-[#303735]/60 bg-[#090B0C]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
+          <ScrollReveal>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
             <div className="space-y-3 max-w-2xl">
               <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#80DDB7]">
@@ -316,15 +318,16 @@ export function HomePage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
+          </ScrollReveal>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {HERO_FEATURES.map((feat, idx) => {
               const Icon = feat.icon;
               return (
+                <ScrollReveal key={feat.title} variant="scale" delayMs={(idx % 3) * 90}>
                 <div
-                  key={feat.title}
                   onMouseMove={setCardGlow}
-                  className={`lp-card group rounded-2xl border border-[#303735] bg-[#101416] p-6 space-y-4 lp-reveal lp-delay-${(idx % 4) + 1}`}
+                  className="lp-card h-full group rounded-2xl border border-[#303735] bg-[#101416] p-6 space-y-4"
                 >
                   <div className="flex items-center justify-between">
                     <div
@@ -354,6 +357,7 @@ export function HomePage() {
                     <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
                   </div>
                 </div>
+                </ScrollReveal>
               );
             })}
           </div>
@@ -439,6 +443,7 @@ export function HomePage() {
       {/* MORE POWERFUL TOOLS */}
       <section className="border-b border-[#303735]/60 bg-[#090B0C]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-22">
+          <ScrollReveal>
           <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#727B77]">
               MORE BUILT-IN TOOLS
@@ -447,15 +452,16 @@ export function HomePage() {
               Packed with extras you won&apos;t find anywhere else.
             </h2>
           </div>
+          </ScrollReveal>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {EXTRA_HIGHLIGHTS.map((item) => {
+            {EXTRA_HIGHLIGHTS.map((item, idx) => {
               const Icon = item.icon;
               return (
+                <ScrollReveal key={item.title} delayMs={(idx % 3) * 80}>
                 <div
-                  key={item.title}
                   onMouseMove={setCardGlow}
-                  className="lp-card group p-5 rounded-2xl border border-[#303735] bg-[#111416] flex items-start gap-4"
+                  className="lp-card h-full group p-5 rounded-2xl border border-[#303735] bg-[#111416] flex items-start gap-4"
                 >
                   <div className="w-10 h-10 rounded-xl bg-[#162922] border border-[#80DDB7]/30 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                     <Icon className="w-4 h-4 text-[#B9F4D5]" />
@@ -467,6 +473,7 @@ export function HomePage() {
                     <p className="text-xs text-[#A4AAA7] leading-relaxed">{item.desc}</p>
                   </div>
                 </div>
+                </ScrollReveal>
               );
             })}
           </div>
@@ -477,7 +484,8 @@ export function HomePage() {
       <section className="border-b border-[#303735]/60 bg-[#0C0F11]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
           <div className="grid md:grid-cols-2 gap-6">
-            <div onMouseMove={setCardGlow} className="lp-card rounded-2xl border border-[#303735] bg-[#111416] p-7 space-y-5">
+            <ScrollReveal variant="left">
+            <div onMouseMove={setCardGlow} className="lp-card h-full rounded-2xl border border-[#303735] bg-[#111416] p-7 space-y-5">
               <div className="font-mono text-xs uppercase tracking-[0.18em] text-[#727B77]">
                 Before Campus Cloud
               </div>
@@ -499,8 +507,10 @@ export function HomePage() {
                 ))}
               </div>
             </div>
+            </ScrollReveal>
 
-            <div onMouseMove={setCardGlow} className="lp-card rounded-2xl border border-[#80DDB7]/50 bg-[#111917] p-7 space-y-5 lp-border-glow">
+            <ScrollReveal variant="right" delayMs={100}>
+            <div onMouseMove={setCardGlow} className="lp-card h-full rounded-2xl border border-[#80DDB7]/50 bg-[#111917] p-7 space-y-5 lp-border-glow">
               <div className="font-mono text-xs uppercase tracking-[0.18em] text-[#B9F4D5]">
                 With Campus Cloud Online
               </div>
@@ -523,6 +533,7 @@ export function HomePage() {
                 ))}
               </div>
             </div>
+            </ScrollReveal>
           </div>
         </div>
       </section>
@@ -533,6 +544,7 @@ export function HomePage() {
           className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[280px] rounded-full bg-[#80DDB7]/12 blur-[100px] lp-pulse-scale"
           aria-hidden="true"
         />
+        <ScrollReveal variant="scale">
         <div className="relative mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-20 lg:py-28 text-center space-y-6">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#303735] bg-[#111416] text-xs font-mono text-[#80DDB7]">
             <Layers className="w-3.5 h-3.5" />
@@ -564,6 +576,7 @@ export function HomePage() {
             </Link>
           </div>
         </div>
+        </ScrollReveal>
       </section>
     </div>
   );

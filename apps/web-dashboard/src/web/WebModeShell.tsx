@@ -26,6 +26,7 @@ import {
   Upload,
 } from "lucide-react";
 import { CampusCloudLogoMark } from "../public/PublicLayout";
+import { DeveloperCredit } from "../public/DeveloperCredit";
 import { isBrowserWebMode, browserWebStore } from "./services/browserWebStore";
 import { StatusBadge } from "../design-system/primitives";
 import { setStoredToken } from "../lib/api";
@@ -1708,8 +1709,10 @@ export function WebModeShell({
           </span>
         </div>
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-          <span>{projects.length} {projects.length === 1 ? "project" : "projects"}</span>
-          <span>{liveDomainsCount} live</span>
+          <DeveloperCredit compact />
+          <span className="hidden sm:inline text-[#303735]">|</span>
+          <span className="hidden sm:inline">{projects.length} {projects.length === 1 ? "project" : "projects"}</span>
+          <span className="hidden sm:inline">{liveDomainsCount} live</span>
         </div>
       </footer>
 
