@@ -322,6 +322,74 @@ export const webApi = {
       method: "POST",
       body: JSON.stringify({ sql }),
     }),
+  collabSharedProjects: async () =>
+    webFetch<{ items: (WebProjectItem & { shared?: boolean; owner_email?: string })[] }>(
+      "/api/v1/web/collab/shared-projects"
+    ),
+  collabListMembers: async (projectId: string, projectName: string) =>
+    webFetch<{
+      items: {
+        id: string;
+        owner_email: string;
+        member_email: string;
+        member_name: string;
+        role: "admin" | "member";
+        status: "pending" | "accepted" | "declined";
+        color: string;
+        invited_at: string;
+        responded_at: string | null;
+      }[];
+      is_admin: boolean;
+      admin_email: string;
+      max_members: number;
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/members?project_name=${encodeURIComponent(projectName)}`),
+  collabInviteMember: async (projectId: string, projectName: string, email: string) =>
+    webFetch<{
+      id: string;
+      member_email: string;
+      member_name: string;
+      role: string;
+      status: string;
+      color: string;
+      email_sent: boolean;
+      email_error: string | null;
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/members`, {
+      method: "POST",
+      body: JSON.stringify({ email, project_name: projectName }),
+    }),
+  collabRemoveMember: async (projectId: string, memberId: string) =>
+    webFetch<{ deleted: string }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(memberId)}`,
+      { method: "DELETE" }
+    ),
+  collabHeartbeat: async (
+    projectId: string,
+    payload: { active_file: string; cursor_line: number; cursor_col: number; color?: string }
+  ) =>
+    webFetch<{
+      peers: {
+        user_email: string;
+        user_name: string;
+        active_file: string;
+        cursor_line: number;
+        cursor_col: number;
+        color: string;
+        last_seen_at: string;
+      }[];
+      self_email: string;
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/collab/presence`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  collabSaveFile: async (projectId: string, path: string, content: string) =>
+    webFetch<{ ok: boolean; path: string }>(
+      `/api/v1/web/projects/${encodeURIComponent(projectId)}/collab/file`,
+      { method: "PUT", body: JSON.stringify({ path, content }) }
+    ),
+  collabListFiles: async (projectId: string) =>
+    webFetch<{
+      items: { path: string; content: string; updated_by: string; updated_at: string }[];
+    }>(`/api/v1/web/projects/${encodeURIComponent(projectId)}/collab/files`),
   deploy: async (projectId: string, target: "production" | "preview" = "production", customName?: string) =>
     isBrowserWebMode()
       ? browserWebStore.deploy(projectId, target, customName)

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, GitCommitHorizontal, Loader2, Monitor, Play, Plus, RefreshCw, Rocket, Save, Smartphone, Tablet, Trash2, Upload, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, GitBranch, GitCommitHorizontal, Loader2, Monitor, Play, Plus, RefreshCw, Rocket, Save, Smartphone, Tablet, Trash2, Upload, Users, X } from "lucide-react";
 import { FileExplorer } from "../studio/components/FileExplorer";
 import type { StudioTreeNode } from "../studio/services/studioApi";
 import { webApi, type WebProjectItem } from "./services/webApi";
@@ -15,6 +15,7 @@ import { DeploySpeedometer } from "./components/DeploySpeedometer";
 import { StudioContextMenu, type StudioContextMenuState } from "./components/StudioContextMenu";
 import { WhiteboardDrawer } from "./components/WhiteboardDrawer";
 import { SchemaBlueprintDrawer } from "./components/SchemaBlueprintDrawer";
+import { MembersModal } from "./components/MembersModal";
 import { PneumaticPushOverlay } from "./components/PneumaticPushOverlay";
 import { LaunchBreakerModal } from "./components/LaunchBreakerModal";
 import { LaunchReelModal } from "./components/LaunchReelModal";
@@ -244,6 +245,19 @@ export function WebStudioView({
   const [qrOpen, setQrOpen] = useState(false);
   const [certOpen, setCertOpen] = useState(false);
   const [reelOpen, setReelOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [memberCount, setMemberCount] = useState(1);
+  const [peers, setPeers] = useState<
+    {
+      user_email: string;
+      user_name: string;
+      active_file: string;
+      cursor_line: number;
+      cursor_col: number;
+      color: string;
+    }[]
+  >([]);
+  const cursorPosRef = useRef<{ line: number; col: number }>({ line: 1, col: 1 });
   const [dbGate, setDbGate] = useState<{ missingKeys: string[]; reasons: string[] } | null>(null);
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [deviceMode, setDeviceMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
@@ -273,6 +287,31 @@ export function WebStudioView({
   }, []);
 
   const activeTab = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
+
+  // Live collaboration presence heartbeat (every 3.5s)
+  useEffect(() => {
+    let cancelled = false;
+    const ping = async () => {
+      try {
+        const res = await webApi.collabHeartbeat(project.id, {
+          active_file: activePath ?? "",
+          cursor_line: cursorPosRef.current.line,
+          cursor_col: cursorPosRef.current.col,
+        });
+        if (!cancelled) {
+          setPeers(res.peers.filter((p) => p.user_email !== res.self_email));
+        }
+      } catch {
+        // Offline or DATABASE_URL not configured — stay quiet
+      }
+    };
+    ping();
+    const iv = window.setInterval(ping, 3500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(iv);
+    };
+  }, [project.id, activePath]);
 
   const loadTree = useCallback(async () => {
     const res = await webApi.fileTree(project.id);
@@ -326,6 +365,8 @@ export function WebStudioView({
           )
         );
         setSaveState("saved");
+        // Best-effort sync to shared Supabase collab workspace
+        webApi.collabSaveFile(project.id, tab.path, tab.content).catch(() => {});
       } catch (err) {
         setSaveState("error");
         const msg = err instanceof Error ? err.message : "";
@@ -615,6 +656,20 @@ export function WebStudioView({
               <Save className="w-3.5 h-3.5 text-[#80DDB7]" /> Save
             </button>
           )}
+          {/* Members Button (Real-Time Collaboration · Max 5) */}
+          <button
+            type="button"
+            onClick={() => setMembersOpen(true)}
+            className="h-9 px-3.5 rounded-xl border border-[#303735] bg-[#191D20] text-[#F4F5F2] hover:border-[#B9F4D5] font-semibold cc-studio-btn inline-flex items-center gap-2 cursor-pointer"
+            title="Manage project members & live collaboration"
+          >
+            <Users className="w-4 h-4 text-[#80DDB7]" />
+            <span>Members</span>
+            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-full bg-[#162922] text-[#B9F4D5]">
+              {Math.max(memberCount, peers.length + 1)}/5
+            </span>
+          </button>
+
           <div className="relative">
             <button
               type="button"
@@ -1028,14 +1083,48 @@ export function WebStudioView({
 
           <div className="flex-1 min-h-0">
             {activeTab ? (
-              <Suspense fallback={<div className="p-6 text-xs font-mono text-[#71717A]">Loading Monaco...</div>}>
-                <MonacoEditor
-                  height="100%"
-                  theme="vs-dark"
-                  path={activeTab.path}
-                  language={inferLang(activeTab.path)}
-                  value={activeTab.content}
-                  onChange={(val) => {
+              <div className="relative flex-1 h-full flex flex-col">
+                {/* Live Collaborator Cursor Badges */}
+                {peers.length > 0 && (
+                  <div className="h-7 px-3 bg-[#111416] border-b border-[#303735] flex items-center gap-2 overflow-x-auto shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#B9F4D5] animate-pulse shrink-0" />
+                    <span className="font-mono text-[9px] uppercase tracking-wider text-[#727B77] shrink-0">
+                      Live:
+                    </span>
+                    {peers.map((p) => (
+                      <span
+                        key={p.user_email}
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold text-[#090B0C] shrink-0"
+                        style={{ backgroundColor: p.color || "#80DDB7" }}
+                        title={`${p.user_email} (${p.active_file || "idle"})`}
+                      >
+                        {p.user_name}
+                        {p.active_file && (
+                          <span className="opacity-75">
+                            · {p.active_file.split("/").pop()}:{p.cursor_line}:{p.cursor_col}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex-1 min-h-0">
+                  <Suspense fallback={<div className="p-6 text-xs font-mono text-[#71717A]">Loading Monaco...</div>}>
+                    <MonacoEditor
+                      height="100%"
+                      theme="vs-dark"
+                      path={activeTab.path}
+                      language={inferLang(activeTab.path)}
+                      value={activeTab.content}
+                      onMount={(editor) => {
+                        editor.onDidChangeCursorPosition((ev) => {
+                          cursorPosRef.current = {
+                            line: ev.position.lineNumber,
+                            col: ev.position.column,
+                          };
+                        });
+                      }}
+                      onChange={(val) => {
                     const nextVal = val ?? "";
                     setTabs((prev) =>
                       prev.map((t) =>
@@ -1047,7 +1136,9 @@ export function WebStudioView({
                   }}
                   options={{ fontSize: 13, minimap: { enabled: false }, automaticLayout: true }}
                 />
-              </Suspense>
+                  </Suspense>
+                </div>
+              </div>
             ) : (
               <div className="h-full flex items-center justify-center text-xs text-[#71717A] font-mono">
                 Select a file from the Explorer to start coding (autosaves to your persistent workspace).
@@ -1398,6 +1489,15 @@ export function WebStudioView({
           branch={pushDispatch.branch}
           message={pushDispatch.message}
           onDone={() => setPushDispatch(null)}
+        />
+      )}
+
+      {membersOpen && (
+        <MembersModal
+          projectId={project.id}
+          projectName={project.name}
+          onCountChange={setMemberCount}
+          onClose={() => setMembersOpen(false)}
         />
       )}
     </div>

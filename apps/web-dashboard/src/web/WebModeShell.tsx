@@ -117,14 +117,20 @@ export function WebModeShell({
 
   const loadAll = useCallback(async () => {
     try {
-      const [pRes, iRes] = await Promise.all([
+      const [pRes, iRes, sharedRes] = await Promise.all([
         webApi.projects(),
         webApi.integrations(),
+        webApi.collabSharedProjects().catch(() => ({ items: [] })),
       ]);
-      setProjects(pRes.items);
+      const ownedIds = new Set(pRes.items.map((p) => p.id));
+      const mergedProjects = [
+        ...pRes.items,
+        ...sharedRes.items.filter((s) => !ownedIds.has(s.id)),
+      ];
+      setProjects(mergedProjects);
       setIntegrations(iRes);
-      if (pRes.items.length > 0 && !activeProject) {
-        setActiveProject(pRes.items[0]);
+      if (mergedProjects.length > 0 && !activeProject) {
+        setActiveProject(mergedProjects[0]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load Web Mode state.");

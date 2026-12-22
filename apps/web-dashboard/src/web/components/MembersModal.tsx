@@ -1,0 +1,255 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { CheckCircle2, Clock, Crown, Loader2, Mail, RefreshCw, Shield, Trash2, UserPlus, Users, X, XCircle } from "lucide-react";
+import { webApi } from "../services/webApi";
+
+interface MemberRow {
+  id: string;
+  owner_email: string;
+  member_email: string;
+  member_name: string;
+  role: "admin" | "member";
+  status: "pending" | "accepted" | "declined";
+  color: string;
+  invited_at: string;
+  responded_at: string | null;
+}
+
+interface MembersModalProps {
+  projectId: string;
+  projectName: string;
+  onCountChange?: (count: number) => void;
+  onClose: () => void;
+}
+
+export function MembersModal({ projectId, projectName, onCountChange, onClose }: MembersModalProps) {
+  const [members, setMembers] = useState<MemberRow[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [maxMembers, setMaxMembers] = useState(5);
+  const [emailInput, setEmailInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setErr(null);
+    try {
+      const res = await webApi.collabListMembers(projectId, projectName);
+      setMembers(res.items);
+      setIsAdmin(res.is_admin);
+      setMaxMembers(res.max_members || 5);
+      onCountChange?.(res.items.filter((m) => m.status !== "declined").length);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not load members. Ensure Supabase DATABASE_URL is connected.");
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId, projectName, onCountChange]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const activeCount = members.filter((m) => m.status !== "declined").length;
+
+  const handleInvite = async (e: FormEvent) => {
+    e.preventDefault();
+    const target = emailInput.trim().toLowerCase();
+    if (!target) return;
+    setSending(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await webApi.collabInviteMember(projectId, projectName, target);
+      setEmailInput("");
+      setMsg(
+        res.email_sent
+          ? `Invitation email with Accept / Decline buttons sent to ${res.member_email}.`
+          : `Added ${res.member_email} as Pending (${res.email_error || "email delivery unavailable"}).`
+      );
+      await load();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Failed to send invite.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleRemove = async (id: string) => {
+    setErr(null);
+    try {
+      await webApi.collabRemoveMember(projectId, id);
+      await load();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Could not remove member.");
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] bg-black/78 flex items-center justify-center p-4 animate-view-enter"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg rounded-3xl border border-[#303735] bg-[#111416] p-6 shadow-2xl space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#162922] border border-[#80DDB7]/40 flex items-center justify-center">
+              <Users className="w-5 h-5 text-[#B9F4D5]" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-bold text-[#F4F5F2] flex items-center gap-2">
+                Project Members
+                <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#162922] border border-[#80DDB7]/40 text-[#B9F4D5]">
+                  {activeCount} / {maxMembers}
+                </span>
+              </h3>
+              <p className="text-xs text-[#A4AAA7] mt-0.5">
+                Real-time collaboration for <span className="font-mono text-[#B9F4D5]">{projectName}</span>
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={load}
+              className="p-1.5 rounded-lg text-[#727B77] hover:text-[#B9F4D5] cursor-pointer"
+              title="Refresh statuses"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Invite Form — Admin Only */}
+        {isAdmin ? (
+          <form onSubmit={handleInvite} className="space-y-2">
+            <label className="block font-mono text-[10px] uppercase tracking-wider text-[#80DDB7]">
+              Invite Friend by Gmail (Admin Only · Max {maxMembers} users)
+            </label>
+            <div className="flex gap-2">
+              <div className="flex-1 flex items-center rounded-xl border border-[#303735] bg-[#090B0C] focus-within:border-[#B9F4D5] px-3 gap-2">
+                <Mail className="w-3.5 h-3.5 text-[#727B77] shrink-0" />
+                <input
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="friend@gmail.com"
+                  className="flex-1 h-9 bg-transparent text-xs text-[#F4F5F2] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={sending || activeCount >= maxMembers}
+                className="h-9 px-4 rounded-xl bg-[#B9F4D5] text-[#090B0C] hover:bg-[#80DDB7] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 shrink-0"
+              >
+                {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
+                Invite
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="px-3.5 py-2.5 rounded-xl border border-[#303735] bg-[#191D20] text-[11px] font-mono text-[#A4AAA7] inline-flex items-center gap-2 w-full">
+            <Shield className="w-3.5 h-3.5 text-[#80DDB7] shrink-0" />
+            Only the project <strong className="text-[#F4F5F2]">ADMIN</strong> can invite or remove members.
+          </div>
+        )}
+
+        {msg && (
+          <div className="px-3.5 py-2.5 rounded-xl border border-[#80DDB7]/40 bg-[#162922] text-xs font-mono text-[#B9F4D5]">
+            {msg}
+          </div>
+        )}
+        {err && (
+          <div className="px-3.5 py-2.5 rounded-xl border border-[#FCA5A5]/40 bg-[#2A1414] text-xs font-mono text-[#FCA5A5]">
+            {err}
+          </div>
+        )}
+
+        {/* Members List */}
+        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+          {loading && members.length === 0 ? (
+            <div className="py-6 flex items-center justify-center gap-2 text-xs font-mono text-[#80DDB7]">
+              <Loader2 className="w-4 h-4 animate-spin" /> Loading members...
+            </div>
+          ) : (
+            members.map((m) => (
+              <div
+                key={m.id}
+                className="p-3 rounded-xl border border-[#303735] bg-[#090B0C] flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold text-[#090B0C] shrink-0"
+                    style={{ backgroundColor: m.color || "#80DDB7" }}
+                  >
+                    {(m.member_name || m.member_email).slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#F4F5F2] flex items-center gap-1.5 truncate">
+                      {m.member_name}
+                      {m.role === "admin" && (
+                        <span className="inline-flex items-center gap-0.5 font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#2A2210] border border-[#FCD34D]/50 text-[#FCD34D]">
+                          <Crown className="w-2.5 h-2.5" /> ADMIN
+                        </span>
+                      )}
+                      {m.role === "member" && (
+                        <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-[#191D20] border border-[#303735] text-[#A4AAA7]">
+                          MEMBER
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-mono text-[10px] text-[#727B77] truncate">
+                      {m.member_email}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {m.status === "accepted" && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#B9F4D5]">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Accepted
+                    </span>
+                  )}
+                  {m.status === "pending" && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#FCD34D]">
+                      <Clock className="w-3.5 h-3.5" /> Pending
+                    </span>
+                  )}
+                  {m.status === "declined" && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#FCA5A5]">
+                      <XCircle className="w-3.5 h-3.5" /> Declined
+                    </span>
+                  )}
+                  {isAdmin && m.role !== "admin" && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemove(m.id)}
+                      className="p-1.5 rounded-lg text-[#727B77] hover:text-[#FCA5A5] cursor-pointer"
+                      title="Remove member"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+

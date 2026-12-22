@@ -341,6 +341,41 @@ def _ensure_schema(conn) -> None:
             first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )""",
+        """CREATE TABLE IF NOT EXISTS cc_project_members (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            project_name TEXT NOT NULL,
+            owner_email TEXT NOT NULL,
+            owner_name TEXT,
+            member_email TEXT NOT NULL,
+            member_name TEXT,
+            role TEXT NOT NULL DEFAULT 'member',
+            status TEXT NOT NULL DEFAULT 'pending',
+            invite_token TEXT UNIQUE,
+            color TEXT NOT NULL DEFAULT '#80DDB7',
+            invited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            responded_at TIMESTAMPTZ,
+            UNIQUE (project_id, member_email)
+        )""",
+        """CREATE TABLE IF NOT EXISTS cc_collab_presence (
+            project_id TEXT NOT NULL,
+            user_email TEXT NOT NULL,
+            user_name TEXT NOT NULL,
+            active_file TEXT,
+            cursor_line INTEGER DEFAULT 1,
+            cursor_col INTEGER DEFAULT 1,
+            color TEXT NOT NULL DEFAULT '#80DDB7',
+            last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (project_id, user_email)
+        )""",
+        """CREATE TABLE IF NOT EXISTS cc_collab_files (
+            project_id TEXT NOT NULL,
+            path TEXT NOT NULL,
+            content TEXT NOT NULL,
+            updated_by TEXT,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (project_id, path)
+        )""",
     ]
     for s in stmts:
         conn.run(s)
@@ -587,6 +622,351 @@ def list_all_users() -> list[dict[str, Any]]:
                 "login_count": int(r[3] or 1),
                 "first_seen_at": str(r[4]),
                 "last_seen_at": str(r[5]),
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+_MEMBER_COLORS = ["#B9F4D5", "#67E8F9", "#FCD34D", "#C4B5FD", "#FCA5A5"]
+_MAX_MEMBERS = 5
+
+
+def ensure_project_admin(project_id: str, project_name: str, owner_email: str, owner_name: str) -> None:
+    conn = _app_conn()
+    try:
+        rows = conn.run(
+            "SELECT owner_email FROM cc_project_members WHERE project_id = :pid AND role = 'admin' LIMIT 1",
+            pid=project_id,
+        )
+        if not rows:
+            conn.run(
+                """INSERT INTO cc_project_members
+                   (id, project_id, project_name, owner_email, owner_name, member_email, member_name, role, status, invite_token, color, responded_at)
+                   VALUES (:id, :pid, :pname, :oemail, :oname, :oemail, :oname, 'admin', 'accepted', NULL, :color, NOW())
+                   ON CONFLICT (project_id, member_email) DO NOTHING""",
+                id=f"mem_{secrets.token_hex(6)}",
+                pid=project_id,
+                pname=project_name,
+                oemail=owner_email.lower(),
+                oname=owner_name or owner_email.split("@", 1)[0],
+                color=_MEMBER_COLORS[0],
+            )
+    finally:
+        conn.close()
+
+
+def list_project_members(project_id: str, requester_email: str, project_name: str = "", requester_name: str = "") -> dict[str, Any]:
+    conn = _app_conn()
+    try:
+        rows = conn.run(
+            """SELECT id, owner_email, member_email, member_name, role, status, color, invited_at, responded_at
+               FROM cc_project_members
+               WHERE project_id = :pid
+               ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, invited_at ASC""",
+            pid=project_id,
+        )
+        if not rows and requester_email:
+            conn.run(
+                """INSERT INTO cc_project_members
+                   (id, project_id, project_name, owner_email, owner_name, member_email, member_name, role, status, invite_token, color, responded_at)
+                   VALUES (:id, :pid, :pname, :oemail, :oname, :oemail, :oname, 'admin', 'accepted', NULL, :color, NOW())
+                   ON CONFLICT (project_id, member_email) DO NOTHING""",
+                id=f"mem_{secrets.token_hex(6)}",
+                pid=project_id,
+                pname=project_name or project_id,
+                oemail=requester_email.lower(),
+                oname=requester_name or requester_email.split("@", 1)[0],
+                color=_MEMBER_COLORS[0],
+            )
+            rows = conn.run(
+                """SELECT id, owner_email, member_email, member_name, role, status, color, invited_at, responded_at
+                   FROM cc_project_members
+                   WHERE project_id = :pid
+                   ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, invited_at ASC""",
+                pid=project_id,
+            )
+        items = [
+            {
+                "id": str(r[0]),
+                "owner_email": str(r[1]),
+                "member_email": str(r[2]),
+                "member_name": str(r[3] or str(r[2]).split("@", 1)[0]),
+                "role": str(r[4]),
+                "status": str(r[5]),
+                "color": str(r[6] or "#80DDB7"),
+                "invited_at": str(r[7]),
+                "responded_at": str(r[8]) if r[8] else None,
+            }
+            for r in rows
+        ]
+        admin_email = next((m["owner_email"] for m in items if m["role"] == "admin"), requester_email.lower())
+        is_admin = requester_email.lower() == admin_email.lower()
+        return {
+            "items": items,
+            "is_admin": is_admin,
+            "admin_email": admin_email,
+            "max_members": _MAX_MEMBERS,
+        }
+    finally:
+        conn.close()
+
+
+def invite_project_member(
+    project_id: str,
+    project_name: str,
+    owner_email: str,
+    owner_name: str,
+    member_email: str,
+) -> dict[str, Any]:
+    target = member_email.strip().lower()
+    owner = owner_email.strip().lower()
+    if target == owner:
+        raise ValueError("You are already the admin of this project.")
+    conn = _app_conn()
+    try:
+        # Ensure admin row exists and requester IS the admin
+        admin_rows = conn.run(
+            "SELECT owner_email FROM cc_project_members WHERE project_id = :pid AND role = 'admin' LIMIT 1",
+            pid=project_id,
+        )
+        if not admin_rows:
+            conn.run(
+                """INSERT INTO cc_project_members
+                   (id, project_id, project_name, owner_email, owner_name, member_email, member_name, role, status, invite_token, color, responded_at)
+                   VALUES (:id, :pid, :pname, :oemail, :oname, :oemail, :oname, 'admin', 'accepted', NULL, :color, NOW())""",
+                id=f"mem_{secrets.token_hex(6)}",
+                pid=project_id,
+                pname=project_name,
+                oemail=owner,
+                oname=owner_name or owner.split("@", 1)[0],
+                color=_MEMBER_COLORS[0],
+            )
+        elif str(admin_rows[0][0]).lower() != owner:
+            raise PermissionError("Only the project admin can invite members.")
+
+        count_rows = conn.run(
+            "SELECT COUNT(*) FROM cc_project_members WHERE project_id = :pid AND status != 'declined'",
+            pid=project_id,
+        )
+        existing_rows = conn.run(
+            "SELECT id, status FROM cc_project_members WHERE project_id = :pid AND member_email = :memail LIMIT 1",
+            pid=project_id,
+            memail=target,
+        )
+        active_count = int(count_rows[0][0] if count_rows else 0)
+        if not existing_rows and active_count >= _MAX_MEMBERS:
+            raise ValueError(f"Maximum {_MAX_MEMBERS} members allowed per project (including admin).")
+
+        user_rows = conn.run("SELECT name FROM cc_users WHERE email = :e LIMIT 1", e=target)
+        m_name = str(user_rows[0][0]) if user_rows else target.split("@", 1)[0]
+        invite_token = secrets.token_urlsafe(24)
+        color = _MEMBER_COLORS[active_count % len(_MEMBER_COLORS)]
+
+        if existing_rows:
+            mem_id = str(existing_rows[0][0])
+            conn.run(
+                """UPDATE cc_project_members
+                   SET status = 'pending', invite_token = :tok, member_name = :mname, invited_at = NOW(), responded_at = NULL
+                   WHERE id = :id""",
+                tok=invite_token,
+                mname=m_name,
+                id=mem_id,
+            )
+        else:
+            mem_id = f"mem_{secrets.token_hex(6)}"
+            conn.run(
+                """INSERT INTO cc_project_members
+                   (id, project_id, project_name, owner_email, owner_name, member_email, member_name, role, status, invite_token, color)
+                   VALUES (:id, :pid, :pname, :oemail, :oname, :memail, :mname, 'member', 'pending', :tok, :color)""",
+                id=mem_id,
+                pid=project_id,
+                pname=project_name,
+                oemail=owner,
+                oname=owner_name or owner.split("@", 1)[0],
+                memail=target,
+                mname=m_name,
+                tok=invite_token,
+                color=color,
+            )
+
+        return {
+            "id": mem_id,
+            "member_email": target,
+            "member_name": m_name,
+            "role": "member",
+            "status": "pending",
+            "color": color,
+            "invite_token": invite_token,
+        }
+    finally:
+        conn.close()
+
+
+def respond_project_invite(invite_token: str, action: str) -> dict[str, Any]:
+    if action not in ("accept", "decline"):
+        raise ValueError("Invalid action.")
+    status = "accepted" if action == "accept" else "declined"
+    conn = _app_conn()
+    try:
+        rows = conn.run(
+            "SELECT id, project_id, project_name, owner_name, member_email FROM cc_project_members WHERE invite_token = :tok LIMIT 1",
+            tok=invite_token,
+        )
+        if not rows:
+            raise LookupError("Invitation link is invalid or has already been replaced.")
+        mem_id, pid, pname, oname, memail = str(rows[0][0]), str(rows[0][1]), str(rows[0][2]), str(rows[0][3] or "Admin"), str(rows[0][4])
+        conn.run(
+            "UPDATE cc_project_members SET status = :st, responded_at = NOW() WHERE id = :id",
+            st=status,
+            id=mem_id,
+        )
+        return {"project_id": pid, "project_name": pname, "owner_name": oname, "member_email": memail, "status": status}
+    finally:
+        conn.close()
+
+
+def remove_project_member(project_id: str, requester_email: str, member_id: str) -> None:
+    conn = _app_conn()
+    try:
+        admin_rows = conn.run(
+            "SELECT owner_email FROM cc_project_members WHERE project_id = :pid AND role = 'admin' LIMIT 1",
+            pid=project_id,
+        )
+        if not admin_rows or str(admin_rows[0][0]).lower() != requester_email.lower():
+            raise PermissionError("Only the project admin can remove members.")
+        conn.run(
+            "DELETE FROM cc_project_members WHERE id = :id AND project_id = :pid AND role != 'admin'",
+            id=member_id,
+            pid=project_id,
+        )
+    finally:
+        conn.close()
+
+
+def list_shared_projects_for_user(member_email: str) -> list[dict[str, Any]]:
+    conn = _app_conn()
+    try:
+        rows = conn.run(
+            """SELECT DISTINCT m.project_id, m.project_name, m.owner_email, m.owner_name,
+                      p.framework, p.repo_full_name, p.branch, p.production_url, p.preview_url, p.updated_at
+               FROM cc_project_members m
+               LEFT JOIN cc_projects p ON p.id = m.project_id
+               WHERE m.member_email = :e AND m.role = 'member' AND m.status = 'accepted'""",
+            e=member_email.strip().lower(),
+        )
+        out = []
+        for r in rows:
+            out.append(
+                {
+                    "id": str(r[0]),
+                    "name": str(r[1]),
+                    "slug": str(r[1]).lower().replace(" ", "-"),
+                    "description": f"Shared by {r[3] or r[2]}",
+                    "framework": str(r[4] or "blank"),
+                    "language": "custom",
+                    "source_type": "shared",
+                    "repo_full_name": r[5],
+                    "branch": r[6] or "main",
+                    "production_url": r[7],
+                    "preview_url": r[8],
+                    "shared": True,
+                    "owner_email": str(r[2]),
+                    "created_at": str(r[9] or ""),
+                    "updated_at": str(r[9] or ""),
+                }
+            )
+        return out
+    finally:
+        conn.close()
+
+
+def heartbeat_presence(
+    project_id: str,
+    user_email: str,
+    user_name: str,
+    active_file: str | None,
+    cursor_line: int,
+    cursor_col: int,
+    color: str = "#80DDB7",
+) -> list[dict[str, Any]]:
+    conn = _app_conn()
+    try:
+        conn.run(
+            """INSERT INTO cc_collab_presence (project_id, user_email, user_name, active_file, cursor_line, cursor_col, color, last_seen_at)
+               VALUES (:pid, :email, :name, :file, :line, :col, :color, NOW())
+               ON CONFLICT (project_id, user_email) DO UPDATE SET
+                 user_name = EXCLUDED.user_name,
+                 active_file = EXCLUDED.active_file,
+                 cursor_line = EXCLUDED.cursor_line,
+                 cursor_col = EXCLUDED.cursor_col,
+                 color = EXCLUDED.color,
+                 last_seen_at = NOW()""",
+            pid=project_id,
+            email=user_email.lower(),
+            name=user_name or user_email.split("@", 1)[0],
+            file=active_file or "",
+            line=max(1, int(cursor_line or 1)),
+            col=max(1, int(cursor_col or 1)),
+            color=color,
+        )
+        rows = conn.run(
+            """SELECT user_email, user_name, active_file, cursor_line, cursor_col, color, last_seen_at
+               FROM cc_collab_presence
+               WHERE project_id = :pid AND last_seen_at > NOW() - INTERVAL '20 seconds'
+               ORDER BY last_seen_at DESC""",
+            pid=project_id,
+        )
+        return [
+            {
+                "user_email": str(r[0]),
+                "user_name": str(r[1]),
+                "active_file": str(r[2] or ""),
+                "cursor_line": int(r[3] or 1),
+                "cursor_col": int(r[4] or 1),
+                "color": str(r[5] or "#80DDB7"),
+                "last_seen_at": str(r[6]),
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+def upsert_collab_file(project_id: str, path: str, content: str, updated_by: str) -> None:
+    conn = _app_conn()
+    try:
+        conn.run(
+            """INSERT INTO cc_collab_files (project_id, path, content, updated_by, updated_at)
+               VALUES (:pid, :path, :content, :by, NOW())
+               ON CONFLICT (project_id, path) DO UPDATE SET
+                 content = EXCLUDED.content,
+                 updated_by = EXCLUDED.updated_by,
+                 updated_at = NOW()""",
+            pid=project_id,
+            path=path,
+            content=content,
+            by=updated_by,
+        )
+    finally:
+        conn.close()
+
+
+def list_collab_files(project_id: str) -> list[dict[str, Any]]:
+    conn = _app_conn()
+    try:
+        rows = conn.run(
+            """SELECT path, content, updated_by, updated_at
+               FROM cc_collab_files WHERE project_id = :pid ORDER BY path ASC""",
+            pid=project_id,
+        )
+        return [
+            {
+                "path": str(r[0]),
+                "content": str(r[1]),
+                "updated_by": str(r[2] or ""),
+                "updated_at": str(r[3]),
             }
             for r in rows
         ]

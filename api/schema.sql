@@ -81,3 +81,41 @@ CREATE TABLE IF NOT EXISTS cc_users (
 
 CREATE INDEX IF NOT EXISTS idx_cc_users_last_seen ON cc_users (last_seen_at DESC);
 
+CREATE TABLE IF NOT EXISTS cc_project_members (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  project_name TEXT NOT NULL,
+  owner_email TEXT NOT NULL,
+  owner_name TEXT,
+  member_email TEXT NOT NULL,
+  member_name TEXT,
+  role TEXT NOT NULL DEFAULT 'member',
+  status TEXT NOT NULL DEFAULT 'pending',
+  invite_token TEXT UNIQUE,
+  color TEXT NOT NULL DEFAULT '#80DDB7',
+  invited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  responded_at TIMESTAMPTZ,
+  UNIQUE (project_id, member_email)
+);
+
+CREATE TABLE IF NOT EXISTS cc_collab_presence (
+  project_id TEXT NOT NULL,
+  user_email TEXT NOT NULL,
+  user_name TEXT NOT NULL,
+  active_file TEXT,
+  cursor_line INTEGER DEFAULT 1,
+  cursor_col INTEGER DEFAULT 1,
+  color TEXT NOT NULL DEFAULT '#80DDB7',
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (project_id, user_email)
+);
+
+CREATE TABLE IF NOT EXISTS cc_collab_files (
+  project_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  content TEXT NOT NULL,
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (project_id, path)
+);
+

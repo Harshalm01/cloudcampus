@@ -29,6 +29,84 @@ except ImportError:
     import db as pg_db  # type: ignore
 
 _DB_LINK_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/databases(?:/([^/]+))?(?:/(test|tables|schema|query))?$")
+_MEMBERS_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/members(?:/([^/]+))?$")
+_COLLAB_RE = re.compile(r"^/api/v1/web/projects/([^/]+)/collab/(presence|files|file)$")
+
+
+def _send_collab_invite_email(
+    to_email: str,
+    inviter_name: str,
+    project_name: str,
+    accept_url: str,
+    decline_url: str,
+    app_url: str,
+) -> None:
+    host = os.environ.get("CAMPUSCLOUD_SMTP_HOST", "").strip()
+    port = int(os.environ.get("CAMPUSCLOUD_SMTP_PORT", "587").strip() or "587")
+    user = os.environ.get("CAMPUSCLOUD_SMTP_USER", "").strip()
+    password = os.environ.get("CAMPUSCLOUD_SMTP_PASSWORD", "").replace(" ", "").strip()
+    from_addr = os.environ.get("CAMPUSCLOUD_SMTP_FROM", "").strip() or user or "noreply@campuscloud.local"
+    if not host:
+        raise RuntimeError("CAMPUSCLOUD_SMTP_HOST is not configured.")
+
+    msg = EmailMessage()
+    msg["Subject"] = f"CAMPUS CLOUD · {inviter_name} invited you to collaborate on {project_name}"
+    msg["From"] = f"CAMPUS CLOUD <{from_addr}>"
+    msg["To"] = to_email
+    msg.set_content(
+        f"{inviter_name} has invited you to collaborate on the project '{project_name}' on CAMPUS CLOUD.\n\n"
+        f"Accept: {accept_url}\n"
+        f"Decline: {decline_url}\n\n"
+        f"Open Campus Cloud: {app_url}"
+    )
+    html_body = f"""<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:0;background:#090B0C;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#F4F5F2;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#090B0C;padding:36px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#111416;border:1px solid #303735;border-radius:18px;overflow:hidden;">
+          <tr>
+            <td style="padding:24px 28px;border-bottom:1px solid #303735;background:#0D1012;">
+              <div style="font-size:16px;font-weight:800;letter-spacing:0.08em;color:#F4F5F2;">CAMPUS CLOUD</div>
+              <div style="font-family:Consolas,monospace;font-size:10px;letter-spacing:0.18em;color:#80DDB7;margin-top:3px;">REAL-TIME COLLABORATION INVITE</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:30px 28px;">
+              <div style="font-size:20px;font-weight:700;color:#F4F5F2;margin-bottom:10px;">You're invited to collaborate</div>
+              <div style="font-size:14px;line-height:1.6;color:#A4AAA7;margin-bottom:24px;">
+                <strong style="color:#B9F4D5;">{inviter_name}</strong> has invited you to collaborate on the project
+                <strong style="color:#F4F5F2;">{project_name}</strong> in Campus Cloud Web Studio.
+                Once accepted, you can code together in real time and deploy updates.
+              </div>
+              <table role="presentation" cellspacing="0" cellpadding="0" align="center" style="margin:0 auto 24px auto;">
+                <tr>
+                  <td style="padding:0 8px 0 0;">
+                    <a href="{accept_url}" style="display:inline-block;padding:12px 24px;border-radius:10px;background:#B9F4D5;color:#090B0C;font-weight:700;font-size:13px;text-decoration:none;">Accept Invitation</a>
+                  </td>
+                  <td style="padding:0 0 0 8px;">
+                    <a href="{decline_url}" style="display:inline-block;padding:12px 24px;border-radius:10px;background:#191D20;border:1px solid #5B212A;color:#FCA5A5;font-weight:700;font-size:13px;text-decoration:none;">Decline</a>
+                  </td>
+                </tr>
+              </table>
+              <div style="padding:12px 14px;border-radius:10px;background:#191D20;border:1px solid #303735;font-size:12px;color:#727B77;text-align:center;">
+                Access is limited strictly to <strong style="color:#F4F5F2;">{project_name}</strong> (max 5 collaborators).
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+    msg.add_alternative(html_body, subtype="html")
+    with smtplib.SMTP(host, port, timeout=15) as server:
+        server.starttls()
+        if user and password:
+            server.login(user, password)
+        server.send_message(msg)
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _OTP_TTL_SECONDS = 600  # 10 minutes
@@ -204,11 +282,99 @@ class handler(BaseHTTPRequestHandler):
             return None
         return str(data.get("sub") or data.get("email") or "").strip().lower() or None
 
+    def _send_html(self, status_code: int, html: str) -> None:
+        raw = html.encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _base_url(self) -> str:
+        proto = self.headers.get("X-Forwarded-Proto") or "https"
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "cloudcampuss.vercel.app"
+        return f"{proto}://{host}"
+
     def _path(self) -> str:
         return urllib.parse.urlparse(self.path).path.rstrip("/")
 
     def do_GET(self) -> None:
         path = self._path()
+        if path == "/api/v1/web/collab/respond":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            tok = (qs.get("token", [""])[0] or "").strip()
+            action = (qs.get("action", [""])[0] or "").strip().lower()
+            app_url = f"{self._base_url()}/online/projects"
+            try:
+                res = pg_db.respond_project_invite(tok, action)
+                accepted = res["status"] == "accepted"
+                accent = "#B9F4D5" if accepted else "#FCA5A5"
+                title = "Invitation Accepted!" if accepted else "Invitation Declined"
+                msg = (
+                    f"You now have live collaborator access to <strong>{res['project_name']}</strong>."
+                    if accepted
+                    else f"You declined the invitation to <strong>{res['project_name']}</strong>."
+                )
+                self._send_html(
+                    200,
+                    f"""<!doctype html><html><head><title>{title} · CAMPUS CLOUD</title></head>
+                    <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#090B0C;color:#F4F5F2;font-family:system-ui,sans-serif;padding:24px;">
+                      <div style="max-width:440px;width:100%;background:#111416;border:1px solid #303735;border-radius:18px;padding:32px;text-align:center;">
+                        <div style="font-family:monospace;font-size:11px;letter-spacing:0.16em;color:{accent};margin-bottom:10px;">CAMPUS CLOUD · COLLABORATION</div>
+                        <h1 style="margin:0 0 10px;font-size:24px;">{title}</h1>
+                        <p style="margin:0 0 24px;font-size:14px;color:#A4AAA7;line-height:1.6;">{msg}</p>
+                        <a href="{app_url}" style="display:inline-block;padding:12px 24px;border-radius:10px;background:#B9F4D5;color:#090B0C;font-weight:700;text-decoration:none;font-size:13px;">Open Campus Cloud</a>
+                      </div>
+                    </body></html>""",
+                )
+            except Exception as exc:
+                self._send_html(
+                    400,
+                    f"""<!doctype html><html><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#090B0C;color:#FCA5A5;font-family:monospace;padding:24px;">
+                      <div>Invitation error: {exc}</div></body></html>""",
+                )
+            return
+
+        if path == "/api/v1/web/collab/shared-projects":
+            owner = self._require_user()
+            if not owner:
+                return
+            if not pg_db.get_database_url():
+                self._send_json(200, {"items": []})
+                return
+            try:
+                self._send_json(200, {"items": pg_db.list_shared_projects_for_user(owner)})
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
+        m_mem = _MEMBERS_RE.match(path)
+        if m_mem and not m_mem.group(2):
+            owner = self._require_user()
+            if not owner:
+                return
+            tok = self._extract_session_token()
+            sess = _verify_token(tok) if tok else None
+            rname = str((sess or {}).get("name") or owner.split("@", 1)[0])
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            pname = (qs.get("project_name", [""])[0] or "").strip()
+            try:
+                self._send_json(200, pg_db.list_project_members(m_mem.group(1), owner, pname, rname))
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
+        m_col = _COLLAB_RE.match(path)
+        if m_col and m_col.group(2) == "files":
+            owner = self._require_user()
+            if not owner:
+                return
+            try:
+                self._send_json(200, {"items": pg_db.list_collab_files(m_col.group(1))})
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
         if path == "/api/v1/web/db/status":
             self._send_json(200, {"configured": bool(pg_db.get_database_url())})
             return
@@ -322,6 +488,20 @@ class handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         path = self._path()
+        m_mem = _MEMBERS_RE.match(path)
+        if m_mem and m_mem.group(2):
+            owner = self._require_user()
+            if not owner:
+                return
+            try:
+                pg_db.remove_project_member(m_mem.group(1), owner, m_mem.group(2))
+                self._send_json(200, {"deleted": m_mem.group(2)})
+            except PermissionError as exc:
+                self._send_json(403, {"detail": {"code": "FORBIDDEN", "message": str(exc)}})
+            except Exception as exc:
+                self._send_json(400, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
         m_db = _DB_LINK_RE.match(path)
         if m_db and m_db.group(2) and not m_db.group(3):
             owner = self._require_user()
@@ -335,8 +515,106 @@ class handler(BaseHTTPRequestHandler):
             return
         self._send_json(404, {"detail": {"code": "NOT_FOUND", "message": f"No handler for {path}"}})
 
+    def do_PUT(self) -> None:
+        path = self._path()
+        m_col = _COLLAB_RE.match(path)
+        if m_col and m_col.group(2) == "file":
+            owner = self._require_user()
+            if not owner:
+                return
+            body = self._read_json()
+            fpath = str(body.get("path") or "").strip()
+            content = str(body.get("content") or "")
+            if not fpath:
+                self._send_json(400, {"detail": {"code": "INVALID_PATH", "message": "File path required."}})
+                return
+            try:
+                pg_db.upsert_collab_file(m_col.group(1), fpath, content, owner)
+                self._send_json(200, {"ok": True, "path": fpath})
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+        self._send_json(404, {"detail": {"code": "NOT_FOUND", "message": f"No handler for {path}"}})
+
     def do_POST(self) -> None:
         path = self._path()
+
+        m_mem = _MEMBERS_RE.match(path)
+        if m_mem and not m_mem.group(2):
+            owner = self._require_user()
+            if not owner:
+                return
+            tok = self._extract_session_token()
+            sess = _verify_token(tok) if tok else None
+            owner_name = str((sess or {}).get("name") or owner.split("@", 1)[0])
+            body = self._read_json()
+            member_email = str(body.get("email") or "").strip().lower()
+            project_name = str(body.get("project_name") or m_mem.group(1)).strip()
+            if not _EMAIL_RE.match(member_email):
+                self._send_json(400, {"detail": {"code": "INVALID_EMAIL", "message": "Enter a valid Gmail/email address."}})
+                return
+            try:
+                created = pg_db.invite_project_member(
+                    project_id=m_mem.group(1),
+                    project_name=project_name,
+                    owner_email=owner,
+                    owner_name=owner_name,
+                    member_email=member_email,
+                )
+                base = self._base_url()
+                accept_url = f"{base}/api/v1/web/collab/respond?token={urllib.parse.quote(created['invite_token'])}&action=accept"
+                decline_url = f"{base}/api/v1/web/collab/respond?token={urllib.parse.quote(created['invite_token'])}&action=decline"
+                email_sent = False
+                email_error = None
+                try:
+                    _send_collab_invite_email(member_email, owner_name, project_name, accept_url, decline_url, f"{base}/online/projects")
+                    email_sent = True
+                except Exception as exc:
+                    email_error = str(exc)
+                self._send_json(
+                    200,
+                    {
+                        "id": created["id"],
+                        "member_email": created["member_email"],
+                        "member_name": created["member_name"],
+                        "role": created["role"],
+                        "status": created["status"],
+                        "color": created["color"],
+                        "email_sent": email_sent,
+                        "email_error": email_error,
+                    },
+                )
+            except PermissionError as exc:
+                self._send_json(403, {"detail": {"code": "FORBIDDEN", "message": str(exc)}})
+            except ValueError as exc:
+                self._send_json(400, {"detail": {"code": "INVALID_INVITE", "message": str(exc)}})
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
+
+        m_col = _COLLAB_RE.match(path)
+        if m_col and m_col.group(2) == "presence":
+            owner = self._require_user()
+            if not owner:
+                return
+            tok = self._extract_session_token()
+            sess = _verify_token(tok) if tok else None
+            uname = str((sess or {}).get("name") or owner.split("@", 1)[0])
+            body = self._read_json()
+            try:
+                peers = pg_db.heartbeat_presence(
+                    project_id=m_col.group(1),
+                    user_email=owner,
+                    user_name=uname,
+                    active_file=str(body.get("active_file") or ""),
+                    cursor_line=int(body.get("cursor_line") or 1),
+                    cursor_col=int(body.get("cursor_col") or 1),
+                    color=str(body.get("color") or "#80DDB7"),
+                )
+                self._send_json(200, {"peers": peers, "self_email": owner})
+            except Exception as exc:
+                self._send_json(500, {"detail": {"code": "DB_ERROR", "message": str(exc)}})
+            return
 
         if path == "/api/v1/web/cloud/sync":
             owner = self._require_user()
