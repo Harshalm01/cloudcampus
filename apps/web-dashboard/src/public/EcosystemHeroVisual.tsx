@@ -1,342 +1,308 @@
 import { useEffect, useState, type MouseEvent } from "react";
+import { Clapperboard, Database, PenTool, Presentation, Rocket, Users } from "lucide-react";
 
-type FocusNode = "core" | "terminal" | "database" | "container" | "monitor" | "analytics";
+type FocusNode = "core" | "collab" | "sketch" | "database" | "deploy" | "reel";
 
-const NODE_LABELS: Record<FocusNode, { title: string; meta: string }> = {
-  core: { title: "CAMPUS CLOUD Core", meta: "Unified local & online control plane" },
-  terminal: { title: "Studio IDE & PTY", meta: "Monaco Editor · PowerShell / CMD / Bash" },
-  database: { title: "PostgreSQL 16", meta: "Persistent local volumes · encrypted creds" },
-  container: { title: "Docker BuildKit", meta: "Non-root isolated app containers" },
-  monitor: { title: "Live Telemetry", meta: "Real CPU, RAM, disk & network streams" },
-  analytics: { title: "Smart Deployments", meta: "Caddy proxy · Quick Tunnels · Vercel" },
+const NODE_META: Record<FocusNode, { title: string; detail: string; accent: string }> = {
+  core: {
+    title: "Online Cloud Studio",
+    detail: "Monaco IDE · 35+ languages · zero install",
+    accent: "#B9F4D5",
+  },
+  collab: {
+    title: "Real-Time Collab",
+    detail: "Up to 5 members · live cursors · Jitsi huddle",
+    accent: "#67E8F9",
+  },
+  sketch: {
+    title: "Live Sketchboard",
+    detail: "Zero-glitch multi-user architecture drawing",
+    accent: "#FCD34D",
+  },
+  database: {
+    title: "Supabase PostgreSQL",
+    detail: "Live SQL console + visual ER Blueprint",
+    accent: "#80DDB7",
+  },
+  deploy: {
+    title: "Smart Auto-Deploy",
+    detail: "Any stack adapted & shipped to live HTTPS",
+    accent: "#B9F4D5",
+  },
+  reel: {
+    title: "Launch Studio",
+    detail: "15s Reels · Pitch Decks · QR & Certificates",
+    accent: "#FCA5A5",
+  },
 };
 
 export function EcosystemHeroVisual() {
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [focus, setFocus] = useState<FocusNode>("core");
-  const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
-    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (!mq) return;
-    setReduceMotion(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setReduceMotion(e.matches);
-    mq.addEventListener?.("change", onChange);
-    return () => mq.removeEventListener?.("change", onChange);
+    const nodes: FocusNode[] = ["core", "collab", "sketch", "database", "deploy", "reel"];
+    let idx = 0;
+    const iv = window.setInterval(() => {
+      idx = (idx + 1) % nodes.length;
+      setFocus(nodes[idx]);
+    }, 3200);
+    return () => window.clearInterval(iv);
   }, []);
 
   const handleMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (reduceMotion) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    setTilt({ x: -ny * 5, y: nx * 5 });
+    setTilt({ x: -ny * 7, y: nx * 7 });
   };
 
-  const active = NODE_LABELS[focus];
+  const active = NODE_META[focus];
 
   return (
     <div
       onMouseMove={handleMove}
       onMouseLeave={() => setTilt({ x: 0, y: 0 })}
-      className="relative w-full aspect-[4/3] max-w-[600px] mx-auto select-none"
+      className="relative w-full max-w-[590px] mx-auto select-none"
       style={{ perspective: "1200px" }}
-      aria-label="Interactive CAMPUS CLOUD isometric infrastructure visualization"
+      aria-label="Interactive animated CAMPUS CLOUD Online Workspace preview"
     >
+      {/* Ambient pulsing glow behind visual */}
       <div
-        className="relative w-full h-full transition-transform duration-200 ease-out"
-        style={{
-          transform: reduceMotion
-            ? "none"
-            : `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
-        }}
+        className="pointer-events-none absolute -inset-6 rounded-full bg-[#80DDB7]/12 blur-[70px] lp-pulse-scale"
+        aria-hidden="true"
+      />
+
+      <div
+        className="relative transition-transform duration-200 ease-out"
+        style={{ transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }}
       >
-        <svg
-          viewBox="0 0 640 480"
-          className="w-full h-full overflow-visible"
-          role="img"
-          aria-label="Stacked graphite infrastructure core with cloud emblem, database, container, terminal, and monitoring modules"
-        >
-          {/* Orbit Rings (solid dashed strokes, zero gradients) */}
-          <ellipse
-            cx="320"
-            cy="265"
-            rx="245"
-            ry="112"
-            fill="none"
-            stroke="#303735"
-            strokeWidth="1.2"
-            strokeDasharray="4 6"
-          />
-          <ellipse
-            cx="320"
-            cy="265"
-            rx="190"
-            ry="82"
-            fill="none"
-            stroke="#303735"
-            strokeWidth="1"
-          />
+        {/* Main Live Studio Window Card */}
+        <div className="rounded-2xl border border-[#303735] bg-[#0E1214]/95 backdrop-blur-xl shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)] overflow-hidden lp-border-glow">
+          {/* Top Window Bar */}
+          <div className="h-10 px-4 border-b border-[#303735]/80 bg-[#121619] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#FCA5A5]/80" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#FCD34D]/80" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#B9F4D5]/90" />
+              <span className="ml-2 font-mono text-[10px] text-[#727B77] hidden sm:inline">
+                cloudcampuss.vercel.app/online/studio
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#162922] border border-[#80DDB7]/40 font-mono text-[9px] text-[#B9F4D5]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#B9F4D5] animate-pulse" />
+                3 LIVE
+              </span>
+            </div>
+          </div>
 
-          {/* Isometric Outer Base Platform (Layered Graphite) */}
-          <g>
-            {/* Bottom tier */}
-            <polygon
-              points="320,175 560,295 320,415 80,295"
-              fill="#0D1012"
-              stroke="#303735"
-              strokeWidth="1.4"
-            />
-            <polygon
-              points="80,295 320,415 320,429 80,309"
-              fill="#090B0C"
-              stroke="#303735"
-              strokeWidth="1.2"
-            />
-            <polygon
-              points="560,295 320,415 320,429 560,309"
-              fill="#111416"
-              stroke="#303735"
-              strokeWidth="1.2"
+          {/* Interactive Code + Cursors Stage */}
+          <div className="relative p-4 sm:p-5 h-[280px] sm:h-[310px] overflow-hidden bg-[#090B0C]">
+            {/* Moving scanline shimmer */}
+            <div
+              className="pointer-events-none absolute inset-x-0 h-16 bg-gradient-to-b from-transparent via-[#B9F4D5]/6 to-transparent lp-scanline"
+              aria-hidden="true"
             />
 
-            {/* Mint edge accent rails */}
-            <polyline
-              points="100,295 320,405 540,295"
-              fill="none"
-              stroke="#80DDB7"
-              strokeWidth="1.5"
-              opacity="0.7"
-            />
+            {/* Subtle grid background */}
+            <div className="absolute inset-0 cc-auth-grid opacity-30 pointer-events-none" />
 
-            {/* Inner elevated platform */}
-            <polygon
-              points="320,196 510,291 320,386 130,291"
-              fill="#14181B"
-              stroke="#303735"
-              strokeWidth="1.2"
-            />
-            <polygon
-              points="130,291 320,386 320,395 130,300"
-              fill="#0D1012"
-              stroke="#303735"
-              strokeWidth="1"
-            />
-            <polygon
-              points="510,291 320,386 320,395 510,300"
-              fill="#191D20"
-              stroke="#303735"
-              strokeWidth="1"
-            />
-          </g>
+            {/* Live animated code lines */}
+            <div className="relative font-mono text-[11px] sm:text-xs space-y-2 leading-relaxed">
+              <div className="flex gap-3">
+                <span className="text-[#4E5754] select-none w-4">1</span>
+                <span>
+                  <span className="text-[#67E8F9]">import</span>{" "}
+                  <span className="text-[#F4F5F2]">{"{ CampusCloud }"}</span>{" "}
+                  <span className="text-[#67E8F9]">from</span>{" "}
+                  <span className="text-[#B9F4D5]">&quot;@campuscloud/studio&quot;</span>
+                </span>
+              </div>
+              <div className="flex gap-3">
+                <span className="text-[#4E5754] select-none w-4">2</span>
+                <span className="text-[#727B77]">// Collaborate · Sketch · Query · Ship</span>
+              </div>
+              <div className="flex gap-3">
+                <span className="text-[#4E5754] select-none w-4">3</span>
+                <span>
+                  <span className="text-[#67E8F9]">const</span>{" "}
+                  <span className="text-[#FCD34D]">app</span>{" "}
+                  <span className="text-[#A4AAA7]">=</span>{" "}
+                  <span className="text-[#B9F4D5]">CampusCloud.create</span>
+                  <span className="text-[#F4F5F2]">({"{"}</span>
+                </span>
+              </div>
+              <div className="flex gap-3">
+                <span className="text-[#4E5754] select-none w-4">4</span>
+                <span className="pl-4">
+                  <span className="text-[#A4AAA7]">collab:</span>{" "}
+                  <span className="text-[#B9F4D5]">&quot;5 members · live cursors&quot;</span>,
+                </span>
+              </div>
+              <div className="flex gap-3">
+                <span className="text-[#4E5754] select-none w-4">5</span>
+                <span className="pl-4">
+                  <span className="text-[#A4AAA7]">database:</span>{" "}
+                  <span className="text-[#80DDB7]">&quot;PostgreSQL + ER Blueprint&quot;</span>,
+                </span>
+              </div>
+              <div className="flex gap-3">
+                <span className="text-[#4E5754] select-none w-4">6</span>
+                <span className="pl-4">
+                  <span className="text-[#A4AAA7]">pitchDeck:</span>{" "}
+                  <span className="text-[#FCA5A5]">&quot;Auto PPTX &amp; PDF export&quot;</span>,
+                </span>
+              </div>
+              <div className="flex gap-3">
+                <span className="text-[#4E5754] select-none w-4">7</span>
+                <span className="pl-4">
+                  <span className="text-[#A4AAA7]">deploy:</span>{" "}
+                  <span className="text-[#67E8F9]">&quot;any stack → live HTTPS&quot;</span>,
+                </span>
+              </div>
+              <div className="flex gap-3">
+                <span className="text-[#4E5754] select-none w-4">8</span>
+                <span className="text-[#F4F5F2]">{"})"}</span>
+              </div>
+            </div>
 
-          {/* Back-Left Server Cube */}
-          <g className="cursor-pointer" onMouseEnter={() => setFocus("terminal")}>
-            <polygon points="245,195 300,222 245,249 190,222" fill="#1F2427" stroke="#303735" strokeWidth="1.2" />
-            <polygon points="190,222 245,249 245,305 190,278" fill="#131619" stroke="#303735" strokeWidth="1.2" />
-            <polygon points="300,222 245,249 245,305 300,278" fill="#191D20" stroke="#303735" strokeWidth="1.2" />
-          </g>
-
-          {/* Back-Right Server Cube */}
-          <g className="cursor-pointer" onMouseEnter={() => setFocus("analytics")}>
-            <polygon points="395,195 450,222 395,249 340,222" fill="#1F2427" stroke="#303735" strokeWidth="1.2" />
-            <polygon points="340,222 395,249 395,305 340,278" fill="#131619" stroke="#303735" strokeWidth="1.2" />
-            <polygon points="450,222 395,249 395,305 450,278" fill="#191D20" stroke="#303735" strokeWidth="1.2" />
-          </g>
-
-          {/* Front Database Cube */}
-          <g className="cursor-pointer" onMouseEnter={() => setFocus("database")}>
-            <polygon
-              points="270,228 320,253 270,278 220,253"
-              fill="#22272A"
-              stroke={focus === "database" ? "#B9F4D5" : "#303735"}
-              strokeWidth="1.4"
-            />
-            <polygon
-              points="220,253 270,278 270,348 220,323"
-              fill="#111416"
-              stroke={focus === "database" ? "#B9F4D5" : "#80DDB7"}
-              strokeWidth="1.3"
-            />
-            <polygon
-              points="320,253 270,278 270,348 320,323"
-              fill="#191D20"
-              stroke={focus === "database" ? "#B9F4D5" : "#303735"}
-              strokeWidth="1.2"
-            />
-            {/* Database cylinder icon on front-left face */}
-            <g transform="translate(245, 293) skewY(26)">
-              <ellipse cx="0" cy="-10" rx="10" ry="4" fill="none" stroke="#B9F4D5" strokeWidth="1.8" />
-              <path d="M-10,-10 V2 C-10,5 10,5 10,2 V-10" fill="none" stroke="#B9F4D5" strokeWidth="1.8" />
-              <path d="M-10,-4 C-10,-1 10,-1 10,-4" fill="none" stroke="#80DDB7" strokeWidth="1.5" />
-            </g>
-          </g>
-
-          {/* Front-Right Container Cube */}
-          <g className="cursor-pointer" onMouseEnter={() => setFocus("container")}>
-            <polygon
-              points="370,228 420,253 370,278 320,253"
-              fill="#22272A"
-              stroke={focus === "container" ? "#B9F4D5" : "#303735"}
-              strokeWidth="1.4"
-            />
-            <polygon
-              points="320,253 370,278 370,348 320,323"
-              fill="#131619"
-              stroke="#303735"
-              strokeWidth="1.2"
-            />
-            <polygon
-              points="420,253 370,278 370,348 420,323"
-              fill="#1B2023"
-              stroke={focus === "container" ? "#B9F4D5" : "#80DDB7"}
-              strokeWidth="1.3"
-            />
-            {/* Status LED ticks */}
-            <line x1="335" y1="286" x2="355" y2="296" stroke="#B9F4D5" strokeWidth="2" strokeLinecap="round" />
-            <line x1="335" y1="300" x2="355" y2="310" stroke="#303735" strokeWidth="2" strokeLinecap="round" />
-            <line x1="335" y1="314" x2="355" y2="324" stroke="#80DDB7" strokeWidth="2" strokeLinecap="round" />
-          </g>
-
-          {/* Central Top CAMPUS CLOUD Core Cube */}
-          <g className="cursor-pointer" onMouseEnter={() => setFocus("core")}>
-            <polygon
-              points="320,82 396,120 320,158 244,120"
-              fill="#191D20"
-              stroke="#B9F4D5"
-              strokeWidth="2"
-            />
-            <polygon
-              points="244,120 320,158 320,236 244,198"
-              fill="#111416"
-              stroke="#80DDB7"
-              strokeWidth="1.6"
-            />
-            <polygon
-              points="396,120 320,158 320,236 396,198"
-              fill="#1D2226"
-              stroke="#B9F4D5"
-              strokeWidth="1.6"
-            />
-            {/* Isometric Cloud Icon on top face */}
-            <g transform="translate(320, 120) scale(1.15, 0.65) rotate(-45)">
+            {/* Animated SVG mini architecture sketch inside preview */}
+            <svg
+              viewBox="0 0 220 90"
+              className="absolute bottom-3 right-3 w-36 sm:w-44 h-16 sm:h-20 rounded-xl border border-[#303735]/80 bg-[#0D1012]/90 p-1.5 opacity-95"
+              onMouseEnter={() => setFocus("sketch")}
+            >
               <path
-                d="M-14,10 H14 C19,10 23,6 23,1 C23,-4 19,-7 14,-8 C13,-14 7,-18 1,-18 C-7,-18 -13,-12 -13,-4 C-18,-3 -22,1 -22,6 C-22,8 -19,10 -14,10 Z"
+                d="M18 60 Q55 18, 95 45 T195 28"
                 fill="none"
                 stroke="#B9F4D5"
-                strokeWidth="3.2"
-                strokeLinejoin="round"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeDasharray="6 6"
+                className="lp-orbit-dash"
               />
-            </g>
-            {/* Vertical subtle data lines */}
-            <line x1="274" y1="154" x2="274" y2="196" stroke="#303735" strokeWidth="1.5" />
-            <line x1="296" y1="166" x2="296" y2="208" stroke="#80DDB7" strokeWidth="1.5" opacity="0.6" />
-            <line x1="344" y1="166" x2="344" y2="208" stroke="#B9F4D5" strokeWidth="1.5" opacity="0.6" />
-            <line x1="366" y1="154" x2="366" y2="196" stroke="#303735" strokeWidth="1.5" />
-          </g>
+              <circle cx="18" cy="60" r="4" fill="#67E8F9" />
+              <circle cx="95" cy="45" r="4" fill="#FCD34D" />
+              <circle cx="195" cy="28" r="4" fill="#B9F4D5" />
+            </svg>
 
-          {/* Connection Lines to Floating Panels */}
-          <line x1="172" y1="160" x2="244" y2="132" stroke="#80DDB7" strokeWidth="1" strokeDasharray="3 4" />
-          <line x1="462" y1="138" x2="396" y2="120" stroke="#80DDB7" strokeWidth="1" strokeDasharray="3 4" />
-          <line x1="505" y1="226" x2="420" y2="253" stroke="#80DDB7" strokeWidth="1" strokeDasharray="3 4" />
-          <line x1="448" y1="336" x2="370" y2="338" stroke="#80DDB7" strokeWidth="1" strokeDasharray="3 4" />
+            {/* Animated Live Collaborator Cursor A */}
+            <div className="pointer-events-none absolute top-[44%] left-[48%] lp-cursor-a flex items-start gap-1">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M1 1L6.2 14L8.4 8.4L14 6.2L1 1Z"
+                  fill="#B9F4D5"
+                  stroke="#090B0C"
+                  strokeWidth="1.2"
+                />
+              </svg>
+              <span className="mt-2 px-1.5 py-0.5 rounded bg-[#B9F4D5] text-[#090B0C] font-mono text-[9px] font-bold shadow-lg">
+                Aarav
+              </span>
+            </div>
 
-          {/* Floating Panel 1: Terminal (Top-Left) */}
-          <g
-            className="cursor-pointer"
-            onMouseEnter={() => setFocus("terminal")}
-            transform="translate(86, 126)"
-          >
-            <rect
-              width="86"
-              height="68"
-              rx="10"
-              fill="#111416"
-              stroke={focus === "terminal" ? "#B9F4D5" : "#303735"}
-              strokeWidth="1.4"
-            />
-            <circle cx="14" cy="14" r="2.2" fill="#303735" />
-            <circle cx="23" cy="14" r="2.2" fill="#303735" />
-            <circle cx="32" cy="14" r="2.2" fill="#80DDB7" />
-            <path d="M18 32 L28 40 L18 48" fill="none" stroke="#B9F4D5" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            <line x1="34" y1="48" x2="48" y2="48" stroke="#80DDB7" strokeWidth="2.4" strokeLinecap="round" />
-          </g>
+            {/* Animated Live Collaborator Cursor B */}
+            <div className="pointer-events-none absolute top-[62%] left-[24%] lp-cursor-b flex items-start gap-1">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M1 1L6.2 14L8.4 8.4L14 6.2L1 1Z"
+                  fill="#67E8F9"
+                  stroke="#090B0C"
+                  strokeWidth="1.2"
+                />
+              </svg>
+              <span className="mt-2 px-1.5 py-0.5 rounded bg-[#67E8F9] text-[#090B0C] font-mono text-[9px] font-bold shadow-lg">
+                Diya
+              </span>
+            </div>
+          </div>
 
-          {/* Floating Panel 2: Analytics Bar Chart (Top-Right) */}
-          <g
-            className="cursor-pointer"
-            onMouseEnter={() => setFocus("analytics")}
-            transform="translate(462, 86)"
-          >
-            <rect
-              width="88"
-              height="64"
-              rx="10"
-              fill="#111416"
-              stroke={focus === "analytics" ? "#B9F4D5" : "#303735"}
-              strokeWidth="1.4"
-            />
-            <rect x="16" y="34" width="8" height="16" rx="2" fill="#303735" />
-            <rect x="29" y="24" width="8" height="26" rx="2" fill="#80DDB7" />
-            <rect x="42" y="29" width="8" height="21" rx="2" fill="#303735" />
-            <rect x="55" y="18" width="8" height="32" rx="2" fill="#B9F4D5" />
-            <rect x="68" y="26" width="8" height="24" rx="2" fill="#80DDB7" />
-          </g>
+          {/* Bottom Interactive Dock Bar */}
+          <div className="px-4 py-2.5 border-t border-[#303735]/80 bg-[#0D1012] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs min-w-0">
+              <span
+                className="w-2 h-2 rounded-full shrink-0 animate-pulse"
+                style={{ backgroundColor: active.accent }}
+              />
+              <span className="font-mono font-semibold text-[#F4F5F2] truncate">{active.title}</span>
+              <span className="text-[#303735] hidden sm:inline">·</span>
+              <span className="text-[#A4AAA7] text-[11px] truncate hidden sm:inline">{active.detail}</span>
+            </div>
+            <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[#162922] border border-[#80DDB7]/30 text-[#B9F4D5]">
+              READY
+            </span>
+          </div>
+        </div>
 
-          {/* Floating Panel 3: Container Cube (Mid-Right) */}
-          <g
-            className="cursor-pointer"
-            onMouseEnter={() => setFocus("container")}
-            transform="translate(505, 178)"
-          >
-            <rect
-              width="72"
-              height="68"
-              rx="10"
-              fill="#111416"
-              stroke={focus === "container" ? "#B9F4D5" : "#303735"}
-              strokeWidth="1.4"
-            />
-            <polygon points="36,16 54,26 36,36 18,26" fill="none" stroke="#B9F4D5" strokeWidth="2" strokeLinejoin="round" />
-            <polygon points="18,26 36,36 36,54 18,44" fill="none" stroke="#80DDB7" strokeWidth="2" strokeLinejoin="round" />
-            <polygon points="54,26 36,36 36,54 54,44" fill="none" stroke="#B9F4D5" strokeWidth="2" strokeLinejoin="round" />
-          </g>
+        {/* Floating Satellite Chips */}
+        <button
+          type="button"
+          onMouseEnter={() => setFocus("collab")}
+          onClick={() => setFocus("collab")}
+          className="hidden sm:flex absolute -top-5 -right-4 lp-float-slow items-center gap-2 px-3 py-2 rounded-xl border border-[#303735] bg-[#111416]/95 backdrop-blur-md shadow-xl text-xs hover:border-[#67E8F9]/60 transition-colors cursor-pointer"
+        >
+          <Users className="w-3.5 h-3.5 text-[#67E8F9]" />
+          <span className="font-mono text-[11px] text-[#F4F5F2]">Members 5/5</span>
+        </button>
 
-          {/* Floating Panel 4: Live Line Chart (Bottom-Right) */}
-          <g
-            className="cursor-pointer"
-            onMouseEnter={() => setFocus("monitor")}
-            transform="translate(422, 304)"
-          >
-            <rect
-              width="124"
-              height="74"
-              rx="10"
-              fill="#111416"
-              stroke={focus === "monitor" ? "#B9F4D5" : "#303735"}
-              strokeWidth="1.4"
-            />
-            <line x1="14" y1="22" x2="110" y2="22" stroke="#1E2422" strokeWidth="1" />
-            <line x1="14" y1="38" x2="110" y2="38" stroke="#1E2422" strokeWidth="1" />
-            <line x1="14" y1="54" x2="110" y2="54" stroke="#1E2422" strokeWidth="1" />
-            <polyline
-              points="16,52 34,42 48,47 68,30 84,36 104,20"
-              fill="none"
-              stroke="#B9F4D5"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <circle cx="104" cy="20" r="3" fill="#B9F4D5" />
-          </g>
-        </svg>
+        <button
+          type="button"
+          onMouseEnter={() => setFocus("database")}
+          onClick={() => setFocus("database")}
+          className="hidden sm:flex absolute -left-5 top-1/2 -translate-y-1/2 lp-float-med items-center gap-2 px-3 py-2 rounded-xl border border-[#303735] bg-[#111416]/95 backdrop-blur-md shadow-xl text-xs hover:border-[#80DDB7]/60 transition-colors cursor-pointer"
+        >
+          <Database className="w-3.5 h-3.5 text-[#80DDB7]" />
+          <span className="font-mono text-[11px] text-[#F4F5F2]">Postgres ER</span>
+        </button>
 
-        {/* Bottom subtle interactive node readout */}
-        <div className="mt-1 sm:mt-0 sm:absolute sm:bottom-2 sm:left-4 px-3.5 py-2 rounded-lg border border-[#303735] bg-[#111416] flex items-center gap-2.5 text-xs">
-          <span className="w-2 h-2 rounded-full bg-[#B9F4D5] shrink-0" />
-          <span className="font-mono text-[#F4F5F2] font-medium">{active.title}</span>
-          <span className="text-[#303735]">|</span>
-          <span className="text-[#A4AAA7] hidden sm:inline">{active.meta}</span>
+        <button
+          type="button"
+          onMouseEnter={() => setFocus("reel")}
+          onClick={() => setFocus("reel")}
+          className="hidden sm:flex absolute -bottom-4 -left-3 lp-float-fast items-center gap-2 px-3 py-2 rounded-xl border border-[#303735] bg-[#111416]/95 backdrop-blur-md shadow-xl text-xs hover:border-[#FCA5A5]/60 transition-colors cursor-pointer"
+        >
+          <Clapperboard className="w-3.5 h-3.5 text-[#FCA5A5]" />
+          <span className="font-mono text-[11px] text-[#F4F5F2]">15s Launch Reel</span>
+        </button>
+
+        <button
+          type="button"
+          onMouseEnter={() => setFocus("deploy")}
+          onClick={() => setFocus("deploy")}
+          className="hidden sm:flex absolute -bottom-5 right-6 lp-float-slow items-center gap-2 px-3 py-2 rounded-xl border border-[#80DDB7]/40 bg-[#162922]/95 backdrop-blur-md shadow-xl text-xs hover:border-[#B9F4D5] transition-colors cursor-pointer"
+        >
+          <Rocket className="w-3.5 h-3.5 text-[#B9F4D5]" />
+          <span className="font-mono text-[11px] text-[#B9F4D5]">Live Deployed</span>
+        </button>
+
+        {/* Compact mobile quick-select row */}
+        <div className="sm:hidden mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          {[
+            { id: "collab" as const, icon: Users, label: "Collab" },
+            { id: "sketch" as const, icon: PenTool, label: "Sketch" },
+            { id: "database" as const, icon: Database, label: "Postgres" },
+            { id: "reel" as const, icon: Clapperboard, label: "Reel" },
+            { id: "deploy" as const, icon: Presentation, label: "Pitch" },
+          ].map((item) => {
+            const Icon = item.icon;
+            const isActive = focus === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setFocus(item.id)}
+                className={`px-3 py-1.5 rounded-full border text-[11px] font-mono inline-flex items-center gap-1.5 shrink-0 transition-all ${
+                  isActive
+                    ? "border-[#B9F4D5] bg-[#162922] text-[#B9F4D5]"
+                    : "border-[#303735] bg-[#111416] text-[#A4AAA7]"
+                }`}
+              >
+                <Icon className="w-3 h-3" />
+                {item.label}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

@@ -709,7 +709,7 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto pb-0.5 sm:pb-0">
           <button
             type="button"
             onClick={handleAutoScan}
@@ -767,7 +767,7 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
       </div>
 
       {/* Add Elements Strip */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         <span className="font-mono text-[10px] uppercase tracking-wider text-[#727B77] mr-1 inline-flex items-center gap-1">
           <LayoutTemplate className="w-3 h-3" /> Add:
         </span>
@@ -795,7 +795,7 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
 
       {/* Main Editor Grid: Live Miniature Slide Rail | 16:9 Keynote Canvas */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-3 rounded-2xl border border-[#303735] bg-[#111416] p-3 space-y-2 max-h-[68vh] overflow-y-auto">
+        <div className="lg:col-span-3 rounded-2xl border border-[#303735] bg-[#111416] p-3 space-y-2 lg:max-h-[68vh] lg:overflow-y-auto">
           <div className="flex items-center justify-between px-1">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#80DDB7]">
               Slides ({slides.length})
@@ -808,6 +808,7 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
               <Plus className="w-3 h-3" /> Add
             </button>
           </div>
+          <div className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible no-scrollbar pb-1 lg:pb-0">
           {slides.map((s, idx) => (
             <div
               key={s.id}
@@ -815,7 +816,7 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
                 setActiveIdx(idx);
                 setSelectedElId(null);
               }}
-              className={`p-2 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
+              className={`w-44 lg:w-full shrink-0 p-2 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
                 idx === activeIdx
                   ? "border-[#B9F4D5] bg-[#162922]/60"
                   : "border-[#303735] bg-[#191D20] hover:border-[#80DDB7]/40"
@@ -837,6 +838,7 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
               </div>
             </div>
           ))}
+          </div>
         </div>
 
         {/* Center 16:9 Canvas + Element Inspector */}

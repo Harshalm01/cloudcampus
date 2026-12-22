@@ -664,7 +664,7 @@ export function WebStudioView({
       }}
     >
       {/* Real-Time Figma-Style Floating Live Cursors (Admin & All Members) */}
-      <div className="pointer-events-none absolute inset-0 z-[55] overflow-hidden">
+      <div className="hidden sm:block pointer-events-none absolute inset-0 z-[55] overflow-hidden">
         {peers
           .filter((p) => typeof p.mouse_x === "number" && typeof p.mouse_y === "number" && p.mouse_x >= 0 && p.mouse_y >= 0)
           .map((p) => (
@@ -696,21 +696,21 @@ export function WebStudioView({
           ))}
       </div>
       {/* Web Studio Top Bar */}
-      <div className="min-h-[3.5rem] py-2 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="min-h-[3rem] py-2 px-2.5 sm:px-4 border-b border-[#303735]/80 bg-[#0D1012] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             onClick={onBack}
-            className="h-9 px-3 rounded-xl border border-[#303735] bg-[#111416] text-xs font-medium text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/50 cc-studio-btn cursor-pointer shrink-0"
+            className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl border border-[#303735] bg-[#111416] text-[11px] sm:text-xs font-medium text-[#A4AAA7] hover:text-[#F4F5F2] hover:border-[#80DDB7]/50 cc-studio-btn cursor-pointer shrink-0"
           >
             ← Projects
           </button>
           <span className="font-display text-sm font-bold text-[#F4F5F2] truncate">{project.name}</span>
-          <span className="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-[#162922] border border-[#80DDB7]/30 text-[#B9F4D5] shrink-0">
+          <span className="font-mono text-[10px] sm:text-[11px] px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#162922] border border-[#80DDB7]/30 text-[#B9F4D5] shrink-0">
             {project.framework}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-mono overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
           {saveState === "saving" && <span className="text-[#D4AF37] px-1">Saving...</span>}
           {saveState === "saved" && (
             <span className="text-[#80DDB7] inline-flex items-center gap-1 px-1">
@@ -1103,29 +1103,45 @@ export function WebStudioView({
       {/* Main Split: Explorer | Monaco | Browser Preview */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {explorerOpen && (
-        <div className="w-60 bg-[#0D0D10] border-r border-white/[0.08] shrink-0 overflow-hidden">
-          <FileExplorer
-            workspace={project.name}
-            nodes={tree}
-            activePath={activePath}
-            onSelectFile={openFile}
-            onCreateEntry={async (p, type) => {
-              await webApi.createEntry(project.id, p, type);
-              await loadTree();
-              if (type === "file") openFile(p);
-            }}
-            onRenameEntry={async (o, n) => {
-              await webApi.renameEntry(project.id, o, n);
-              await loadTree();
-            }}
-            onDeleteEntry={async (p) => {
-              await webApi.deleteEntry(project.id, p);
-              setTabs((prev) => prev.filter((t) => t.path !== p));
-              await loadTree();
-            }}
-            onRefresh={loadTree}
+        <>
+          <div
+            className="absolute inset-0 bg-black/55 z-20 md:hidden"
+            onClick={() => setExplorerOpen(false)}
           />
-        </div>
+          <div className="absolute inset-y-0 left-0 z-30 w-72 max-w-[85vw] md:static md:w-60 md:max-w-none bg-[#0D0D10] border-r border-white/[0.08] shrink-0 overflow-hidden shadow-2xl md:shadow-none">
+            <FileExplorer
+              workspace={project.name}
+              nodes={tree}
+              activePath={activePath}
+              onSelectFile={(p) => {
+                openFile(p);
+                if (typeof window !== "undefined" && window.innerWidth < 768) {
+                  setExplorerOpen(false);
+                }
+              }}
+              onCreateEntry={async (p, type) => {
+                await webApi.createEntry(project.id, p, type);
+                await loadTree();
+                if (type === "file") {
+                  openFile(p);
+                  if (typeof window !== "undefined" && window.innerWidth < 768) {
+                    setExplorerOpen(false);
+                  }
+                }
+              }}
+              onRenameEntry={async (o, n) => {
+                await webApi.renameEntry(project.id, o, n);
+                await loadTree();
+              }}
+              onDeleteEntry={async (p) => {
+                await webApi.deleteEntry(project.id, p);
+                setTabs((prev) => prev.filter((t) => t.path !== p));
+                await loadTree();
+              }}
+              onRefresh={loadTree}
+            />
+          </div>
+        </>
         )}
 
         <div
@@ -1253,7 +1269,7 @@ export function WebStudioView({
         </div>
 
         {previewOpen && (
-          <div className="w-[40%] border-l border-[#303735]/80 flex flex-col bg-[#090B0C] shrink-0">
+          <div className="absolute inset-0 z-25 md:static md:w-[40%] md:border-l border-[#303735]/80 flex flex-col bg-[#090B0C] shrink-0">
             <div className="h-9 px-3 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-2 text-xs font-mono">
               <div className="flex items-center gap-1 rounded border border-[#303735] p-0.5">
                 {([
@@ -1327,6 +1343,14 @@ export function WebStudioView({
                   className="text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen(false)}
+                  title="Close preview"
+                  className="md:hidden p-0.5 text-[#727B77] hover:text-[#F4F5F2] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>

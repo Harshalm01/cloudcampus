@@ -1,52 +1,94 @@
-import { Link } from "react-router-dom";
+import { type MouseEvent } from "react";
+import { Link, Navigate } from "react-router-dom";
 import {
   ArrowRight,
+  Award,
   CheckCircle2,
-  Cloud,
+  Clapperboard,
   Code2,
-  Cpu,
   Database,
-  HardDrive,
-  Laptop,
+  GitBranch,
+  Globe,
+  Headphones,
   Network,
+  PenTool,
+  Presentation,
+  QrCode,
+  Rocket,
   Shield,
-  Terminal,
+  Sparkles,
+  Users,
 } from "lucide-react";
+
+function setCardGlow(e: MouseEvent<HTMLElement>) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+  e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+}
 
 export function AboutPage() {
   return (
-    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16 space-y-12">
-      <div className="space-y-4">
-        <p className="text-xs font-mono uppercase tracking-widest text-emerald-400">
+    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 space-y-12 lp-reveal">
+      <div className="space-y-4 max-w-3xl">
+        <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#80DDB7]">
           About CAMPUS CLOUD
         </p>
-        <h1 className="font-display text-4xl font-semibold tracking-tight">
-          Built so developers own their infrastructure.
+        <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight leading-tight">
+          Built so every student &amp; builder can ship like a{" "}
+          <span className="lp-gradient-text">full cloud team.</span>
         </h1>
-        <p className="text-zinc-400 text-base leading-relaxed">
-          CAMPUS CLOUD started with a simple principle: students and independent
-          developers should not need paid cloud subscriptions just to build,
-          containerize, database-back, and share their applications.
+        <p className="text-[#A4AAA7] text-base leading-relaxed">
+          CAMPUS CLOUD is a 100% browser-based cloud development and collaboration
+          studio. It replaces scattered editors, paid deployment dashboards, separate
+          whiteboards, SQL clients, and slide builders with one fast, cohesive,
+          zero-install platform.
         </p>
       </div>
 
       <div className="grid sm:grid-cols-2 gap-6">
-        <div className="p-6 rounded-2xl border border-white/10 bg-[#0d0d12] space-y-2">
-          <h2 className="font-display text-lg font-medium">5-Layer Architecture</h2>
-          <p className="text-sm text-zinc-400 leading-relaxed">
-            Presentation (React + Vite + Tailwind), Core Control (FastAPI + SQLite),
-            Infrastructure (Docker Engine + BuildKit + PostgreSQL), Networking
-            (Caddy + Cloudflare Quick Tunnels), and Live System Monitoring.
+        <div
+          onMouseMove={setCardGlow}
+          className="lp-card p-6 rounded-2xl border border-[#303735] bg-[#101416] space-y-3"
+        >
+          <Globe className="w-5 h-5 text-[#B9F4D5]" />
+          <h2 className="font-display text-xl font-bold text-[#F4F5F2]">100% Browser-Native</h2>
+          <p className="text-sm text-[#A4AAA7] leading-relaxed">
+            Open from any laptop, tablet, or phone browser. Sign in with Google,
+            create workspaces, edit in 35+ languages, and deploy to live HTTPS with
+            nothing to install.
           </p>
         </div>
-        <div className="p-6 rounded-2xl border border-white/10 bg-[#0d0d12] space-y-2">
-          <h2 className="font-display text-lg font-medium">Two Honest Modes</h2>
-          <p className="text-sm text-zinc-400 leading-relaxed">
-            Desktop Edition runs directly on your machine. Online Edition runs in
-            your browser with isolated workspaces and external deploy providers—never
-            faking local hardware access.
+        <div
+          onMouseMove={setCardGlow}
+          className="lp-card p-6 rounded-2xl border border-[#303735] bg-[#101416] space-y-3"
+        >
+          <Users className="w-5 h-5 text-[#67E8F9]" />
+          <h2 className="font-display text-xl font-bold text-[#F4F5F2]">Built for Real Teams</h2>
+          <p className="text-sm text-[#A4AAA7] leading-relaxed">
+            Invite up to 5 teammates via email, collaborate with Figma-style live
+            cursors, draw together on the live Architecture Sketchboard, and hop into
+            free built-in Voice Huddles.
           </p>
         </div>
+      </div>
+
+      <div className="p-7 rounded-2xl border border-[#80DDB7]/40 bg-[#111917] flex flex-col sm:flex-row sm:items-center justify-between gap-5 lp-border-glow">
+        <div className="space-y-1">
+          <h3 className="font-display text-xl font-bold text-[#F4F5F2]">
+            Ready to try Campus Cloud Online?
+          </h3>
+          <p className="text-sm text-[#A4AAA7]">
+            Launch a live workspace in seconds — free forever.
+          </p>
+        </div>
+        <Link
+          to="/online/dashboard"
+          className="lp-btn-shine px-6 py-3 rounded-full bg-[#B9F4D5] text-[#07090A] font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0"
+        >
+          <Sparkles className="w-4 h-4" />
+          Launch Studio
+          <ArrowRight className="w-4 h-4" />
+        </Link>
       </div>
     </div>
   );
@@ -55,225 +97,206 @@ export function AboutPage() {
 export function FeaturesPage() {
   const features = [
     {
-      icon: Code2,
-      title: "Studio IDE (Local & Online)",
-      desc: "Monaco Editor, multi-tab editing, file explorer, Git integration, and PTY terminal in Desktop or sandboxed iframe preview in Online.",
+      icon: Users,
+      accent: "#67E8F9",
+      title: "Real-Time Collaboration (5 Members)",
+      desc: "Email invites with Accept/Decline controls, Figma-style floating live cursors, File Lock protection banners, and live Activity Feed.",
     },
     {
-      icon: Cpu,
-      title: "Automated Build & Container Engine",
-      desc: "Detects Static, Vite, React, Node.js, Express, Python, and FastAPI projects and generates non-root Docker images.",
+      icon: PenTool,
+      accent: "#FCD34D",
+      title: "Live Architecture Sketch",
+      desc: "Conflict-free multi-user drawing board synced across devices with normalized coordinates, crisp Retina rendering, eraser, and PNG export.",
+    },
+    {
+      icon: Code2,
+      accent: "#B9F4D5",
+      title: "Monaco Web Studio (35+ Languages)",
+      desc: "Persistent open tabs, smart blank projects, runnable entry-file auto-selection, and live responsive desktop/tablet/mobile preview.",
     },
     {
       icon: Database,
-      title: "PostgreSQL 16 & External DB Links",
-      desc: "Provision local PostgreSQL 16 instances with encrypted credentials and persistent volumes, or link external databases in Online Mode.",
+      accent: "#80DDB7",
+      title: "Real PostgreSQL & Schema ER",
+      desc: "Connect Supabase or any Postgres DB, auto-detect DB env vars before deploy, browse app tables, run SQL queries, and view live ER diagrams.",
     },
     {
-      icon: Network,
-      title: "Caddy Proxy & Public Access",
-      desc: "Clean *.localhost routing, LAN endpoints, and zero-rupee Cloudflare Quick Tunnels (*.trycloudflare.com) forwarding strictly through Caddy.",
+      icon: Presentation,
+      accent: "#B9F4D5",
+      title: "Pitch Deck Studio (.PPTX / .PDF)",
+      desc: "Auto-scans your project to generate keynote-grade 8-slide decks with themes, QR codes, drag-to-edit controls, and real PowerPoint/PDF export.",
     },
     {
-      icon: HardDrive,
-      title: "Backup & Recovery",
-      desc: "Create local platform metadata and PostgreSQL database snapshots with SHA-256 verification.",
+      icon: Clapperboard,
+      accent: "#FCA5A5",
+      title: "15s Cinematic Launch Reel",
+      desc: "Captures your real deployed landing page with animated pre-play loading, screenshot upload/discard controls, and 16:9 / 9:16 .WEBM export.",
+    },
+    {
+      icon: Rocket,
+      accent: "#B9F4D5",
+      title: "Smart Auto-Adapted Deploys",
+      desc: "Ship Static, React, Vite, Next.js, Node.js, Python & FastAPI apps directly to live HTTPS with automatic monorepo and routing adaptation.",
+    },
+    {
+      icon: Headphones,
+      accent: "#67E8F9",
+      title: "Built-In Voice Huddles",
+      desc: "Start or join free team voice rooms right inside Web Studio while pair-programming and debugging together.",
+    },
+    {
+      icon: QrCode,
+      accent: "#80DDB7",
+      title: "QR Pass & Launch Certificates",
+      desc: "Strict READY-only gate unlocks animated QR share passes and replayable thermal Launch Certificates after successful deploys.",
+    },
+    {
+      icon: GitBranch,
+      accent: "#FCD34D",
+      title: "GitHub Actions & Heatmaps",
+      desc: "Push updates, switch repos, create branches, browse commit graphs, and track live contribution heatmaps.",
+    },
+    {
+      icon: Award,
+      accent: "#FCA5A5",
+      title: "Developer Card Builder",
+      desc: "Design and print your own animated thermal Developer Card straight from the Settings panel.",
     },
     {
       icon: Shield,
-      title: "Audit Log & Security",
-      desc: "Session authentication, workspace path traversal protection, non-root containers, and inspectable audit logs.",
+      accent: "#80DDB7",
+      title: "Secure Auth & Role Control",
+      desc: "Clean Google Sign-In, strict project-owner invite permissions, per-project isolation, and admin user visibility.",
     },
   ];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-16 space-y-12">
-      <div className="max-w-2xl space-y-4">
-        <p className="text-xs font-mono uppercase tracking-widest text-emerald-400">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 space-y-12 lp-reveal">
+      <div className="max-w-3xl space-y-4">
+        <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#80DDB7]">
           Platform Capabilities
         </p>
-        <h1 className="font-display text-4xl font-semibold tracking-tight">
-          Everything needed to ship from localhost or browser.
+        <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight leading-tight">
+          Every tool needed to build, collab &amp;{" "}
+          <span className="lp-gradient-text">launch online.</span>
         </h1>
+        <p className="text-base text-[#A4AAA7] leading-relaxed">
+          From first line of code to live HTTPS URL, database schema, pitch deck, and
+          launch video — all inside your browser.
+        </p>
       </div>
 
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {features.map((f) => {
           const Icon = f.icon;
           return (
             <div
               key={f.title}
-              className="p-6 rounded-2xl border border-white/10 bg-[#0d0d12] space-y-3"
+              onMouseMove={setCardGlow}
+              className="lp-card group p-6 rounded-2xl border border-[#303735] bg-[#101416] space-y-3"
             >
-              <Icon className="w-5 h-5 text-emerald-400" />
-              <h2 className="font-display text-lg font-medium">{f.title}</h2>
-              <p className="text-sm text-zinc-400 leading-relaxed">{f.desc}</p>
+              <div className="w-11 h-11 rounded-xl border border-[#303735] bg-[#090B0C] flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:rotate-6">
+                <Icon className="w-5 h-5" style={{ color: f.accent }} />
+              </div>
+              <h2 className="font-display text-lg font-bold text-[#F4F5F2] group-hover:text-[#B9F4D5] transition-colors">
+                {f.title}
+              </h2>
+              <p className="text-sm text-[#A4AAA7] leading-relaxed">{f.desc}</p>
             </div>
           );
         })}
+      </div>
+
+      <div className="text-center pt-4">
+        <Link
+          to="/online/dashboard"
+          className="lp-btn-shine px-7 py-3.5 rounded-full bg-[#B9F4D5] text-[#07090A] font-bold text-sm inline-flex items-center gap-2"
+        >
+          <Sparkles className="w-4 h-4" />
+          Open Online Studio
+          <ArrowRight className="w-4 h-4" />
+        </Link>
       </div>
     </div>
   );
 }
 
 export function DesktopOverviewPage() {
-  return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-16 space-y-12">
-      <div className="space-y-5">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-amber-300/25 bg-amber-300/10 text-amber-200 text-xs font-mono">
-          <Laptop className="w-3.5 h-3.5" />
-          DESKTOP EDITION
-        </div>
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight">
-          Your PC becomes your private cloud.
-        </h1>
-        <p className="text-zinc-400 text-base max-w-2xl leading-relaxed">
-          Manage Docker containers, PostgreSQL 16 databases, Caddy routes,
-          Cloudflare Quick Tunnels, local Studio workspaces, and backups from one
-          cohesive Developer OS.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Link
-            to="/desktop/app"
-            className="px-5 py-2.5 rounded-xl bg-[#f5f3ee] text-zinc-950 font-medium text-sm hover:bg-white transition-colors inline-flex items-center gap-2"
-          >
-            Open Desktop App
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-          <Link
-            to="/download"
-            className="px-5 py-2.5 rounded-xl border border-white/12 text-zinc-200 text-sm hover:border-white/25 transition-colors"
-          >
-            Installation & Requirements
-          </Link>
-        </div>
-      </div>
+  return <Navigate to="/online" replace />;
+}
 
-      <div className="grid md:grid-cols-2 gap-6">
-        {[
-          "Runs on Windows 11 with Docker Engine via WSL2",
-          "Core Agent (127.0.0.1:4310) stays alive even when UI closes",
-          "Interactive 3D Infrastructure Core + real SSE telemetry",
-          "Local Studio with Monaco, pywinpty PowerShell/CMD, and Git push/pull",
-        ].map((item) => (
-          <div
-            key={item}
-            className="p-5 rounded-2xl border border-white/10 bg-[#0d0d12] flex items-center gap-3 text-sm text-zinc-300"
-          >
-            <CheckCircle2 className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>{item}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+export function DownloadPage() {
+  return <Navigate to="/online/dashboard" replace />;
 }
 
 export function OnlineOverviewPage() {
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-16 space-y-12">
+    <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 space-y-12 lp-reveal">
       <div className="space-y-5">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 text-emerald-300 text-xs font-mono">
-          <Cloud className="w-3.5 h-3.5" />
-          ONLINE EDITION
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#80DDB7]/35 bg-[#162922]/80 text-[#B9F4D5] text-xs font-mono">
+          <Globe className="w-3.5 h-3.5 animate-pulse" />
+          ONLINE STUDIO · ZERO INSTALLS
         </div>
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight">
-          Code, preview, and deploy directly in your browser.
+        <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight leading-tight">
+          Code, collaborate, sketch &amp;{" "}
+          <span className="lp-gradient-text">deploy in your browser.</span>
         </h1>
-        <p className="text-zinc-400 text-base max-w-2xl leading-relaxed">
-          No desktop installation required. Create browser workspaces from
-          templates or GitHub repositories, edit in Monaco Web Studio with autosave,
-          preview live, and deploy using your connected Vercel account.
+        <p className="text-[#A4AAA7] text-base max-w-2xl leading-relaxed">
+          Everything runs cleanly in your browser — desktop or mobile. Create blank
+          workspaces, invite up to 5 teammates, connect real PostgreSQL databases,
+          generate keynote Pitch Decks, record 15s Launch Reels, and deploy any stack
+          to live HTTPS.
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 pt-1">
           <Link
             to="/online/dashboard"
-            className="px-5 py-2.5 rounded-xl bg-emerald-400 text-zinc-950 font-medium text-sm hover:bg-emerald-300 transition-colors inline-flex items-center gap-2"
+            className="lp-btn-shine px-6 py-3 rounded-full bg-[#B9F4D5] text-[#07090A] font-bold text-sm inline-flex items-center gap-2"
           >
             Launch Online Dashboard
             <ArrowRight className="w-4 h-4" />
           </Link>
           <Link
-            to="/docs/online"
-            className="px-5 py-2.5 rounded-xl border border-white/12 text-zinc-200 text-sm hover:border-white/25 transition-colors"
+            to="/features"
+            className="lp-btn-shine px-6 py-3 rounded-full border border-[#303735] bg-[#111416] text-[#F4F5F2] text-sm font-semibold hover:border-[#B9F4D5]"
           >
-            Read Online Docs
+            Explore All Features
           </Link>
         </div>
       </div>
-    </div>
-  );
-}
 
-export function DownloadPage() {
-  return (
-    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16 space-y-10">
-      <div className="space-y-4">
-        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#162922] border border-[#80DDB7]/30 font-mono text-[11px] uppercase tracking-widest text-[#B9F4D5]">
-          Coming Soon
-        </span>
-        <h1 className="font-display text-4xl font-semibold tracking-tight text-[#F4F5F2]">
-          CAMPUS CLOUD Desktop
-        </h1>
-        <p className="text-[#A4AAA7] text-base leading-relaxed">
-          The Windows Desktop installer is currently in final packaging and is not available for public download yet.
-          You can start building, coding, and deploying right away using <strong className="text-[#F4F5F2]">CAMPUS CLOUD Online</strong>.
-        </p>
-      </div>
-
-      <div className="p-6 rounded-2xl border border-[#303735] bg-[#111416] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-lg font-medium text-[#F4F5F2]">
-                Windows 11 (x64) Installer
-              </span>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full border border-[#80DDB7]/30 bg-[#162922] text-[#B9F4D5]">
-                Coming Soon
-              </span>
-            </div>
-            <p className="text-xs text-[#A4AAA7]">
-              Desktop downloads are temporarily paused while we finalize the release build.
-            </p>
+      <div className="grid sm:grid-cols-2 gap-4">
+        {[
+          "Works smoothly on mobile & desktop browsers",
+          "Real-time collaboration with live cursors & Voice Huddles",
+          "Live conflict-free Architecture Sketchboard synced across devices",
+          "Auto-adapted deploys for Static, React, Vite, Next.js, Node & Python",
+          "Real Supabase PostgreSQL Console + Visual ER Blueprint Drawer",
+          "Auto Pitch Deck Studio (.PPTX / .PDF) & 15s Launch Reel Studio",
+        ].map((item) => (
+          <div
+            key={item}
+            onMouseMove={setCardGlow}
+            className="lp-card p-5 rounded-2xl border border-[#303735] bg-[#101416] flex items-center gap-3 text-sm text-[#F4F5F2]"
+          >
+            <CheckCircle2 className="w-4 h-4 text-[#B9F4D5] shrink-0" />
+            <span>{item}</span>
           </div>
-
-          <Link
-            to="/online/dashboard"
-            className="shrink-0 px-5 py-3 rounded-xl bg-[#B9F4D5] text-[#090B0C] font-semibold text-sm hover:bg-[#80DDB7] transition-colors inline-flex items-center gap-2"
-          >
-            Use Online Edition
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
+        ))}
       </div>
 
-      {/* CLI / Source Fallback */}
-      <div className="p-6 rounded-2xl border border-white/10 bg-[#0d0d12] space-y-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-[#f5f3ee]">
-          <Terminal className="w-4 h-4 text-emerald-400" />
-          Prerequisites &amp; Manual Core Agent Command
+      <div className="p-6 rounded-2xl border border-[#303735] bg-[#101416] flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Network className="w-5 h-5 text-[#80DDB7]" />
+          <span className="text-sm text-[#A4AAA7]">
+            Want a step-by-step walkthrough?
+          </span>
         </div>
-        <pre className="p-4 rounded-xl bg-[#070709] border border-white/8 text-xs font-mono text-zinc-300 overflow-x-auto leading-relaxed">
-{`# 1. Start the Python FastAPI Core Agent
-.\\.venv\\Scripts\\python.exe -m core.main
-
-# 2. Open Desktop Edition in your browser
-http://127.0.0.1:4310/desktop/app`}
-        </pre>
-        <div className="flex flex-wrap gap-3 pt-2">
-          <Link
-            to="/desktop/app"
-            className="px-4 py-2 rounded-xl bg-[#f5f3ee] text-zinc-950 text-sm font-medium hover:bg-white transition-colors"
-          >
-            Connect to Local Agent
-          </Link>
-          <Link
-            to="/docs/getting-started"
-            className="px-4 py-2 rounded-xl border border-white/12 text-zinc-300 text-sm hover:border-white/25 transition-colors"
-          >
-            Full Prerequisites Guide
-          </Link>
-        </div>
+        <Link
+          to="/docs/online/studio"
+          className="font-mono text-xs text-[#B9F4D5] hover:underline inline-flex items-center gap-1"
+        >
+          Read Web Studio Guide <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
       </div>
     </div>
   );
@@ -282,53 +305,59 @@ http://127.0.0.1:4310/desktop/app`}
 export function ChangelogPage() {
   const releases = [
     {
-      version: "Ecosystem v1.0",
-      date: "Current",
+      version: "Online Studio v2.0",
+      date: "Latest",
       items: [
-        "Introduced public product website (/), searchable documentation portal (/docs), and distinct Desktop (/desktop/*) and Online (/online/*) route shells.",
-        "Added FastAPI SPA fallback routing while preserving all /api/v1/* endpoints.",
+        "Launched full responsive mobile view with slide-over navigation, overlay drawers, and scrollable studio dock.",
+        "Upgraded Architecture Sketch to conflict-free normalized strokes with single-row fast sync and crisp Retina rendering.",
+        "Redesigned public landing experience to be 100% online-focused with rich interactive animations.",
       ],
     },
     {
-      version: "Web Mode & Developer OS",
-      date: "Phase 7",
+      version: "Real-Time Collab & Pitch Deck",
+      date: "Major Update",
       items: [
-        "Added browser-based Online Edition with isolated workspaces, Monaco Web Studio, GitHub import, and Vercel DeploymentProvider.",
-        "Redesigned Desktop OS shell with 3D Infrastructure Core and single/bulk Audit Log deletion.",
+        "Added 5-member real-time collaboration with Gmail Accept/Decline invites, Figma-style live cursors, File Lock banners, and Jitsi Voice Huddles.",
+        "Shipped keynote-grade Pitch Deck Studio with live miniature slide thumbnails, QR elements, and real .PPTX / .PDF export.",
+        "Built 15s Cinematic Launch Reel Studio with animated pre-play capture and 16:9 / 9:16 .WEBM export.",
       ],
     },
     {
-      version: "Studio & Public Access",
-      date: "Phase 6",
+      version: "Real PostgreSQL & Smart Deploy",
+      date: "Core Update",
       items: [
-        "Built CAMPUS CLOUD Studio with Monaco Editor, pywinpty PTY terminals, Git push/pull, and local tooling detection.",
-        "Added Cloudflare Quick Tunnel integration routed through Caddy reverse proxy.",
+        "Integrated real Supabase PostgreSQL console with table filtering, SQL runner, DB env pre-deploy gate, and live Schema ER Blueprint drawer.",
+        "Added smart monorepo and multi-stack auto-adaptation for Static, React, Vite, Next.js, Node.js, Python & FastAPI deploys.",
+        "Added Thermal Developer Card Builder, QR Share Pass, and strict READY-only Launch Certificate gates.",
       ],
     },
   ];
 
   return (
-    <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-16 space-y-10">
-      <div>
-        <p className="text-xs font-mono uppercase tracking-widest text-emerald-400 mb-2">
+    <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 space-y-10 lp-reveal">
+      <div className="space-y-2">
+        <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#80DDB7]">
           Changelog
         </p>
-        <h1 className="font-display text-4xl font-semibold tracking-tight">
+        <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight">
           Platform Evolution
         </h1>
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-5">
         {releases.map((rel) => (
           <div
             key={rel.version}
-            className="p-6 rounded-2xl border border-white/10 bg-[#0d0d12] space-y-3"
+            onMouseMove={setCardGlow}
+            className="lp-card p-6 rounded-2xl border border-[#303735] bg-[#101416] space-y-3"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-medium">{rel.version}</h2>
-              <span className="text-xs font-mono text-zinc-500">{rel.date}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-[#F4F5F2]">{rel.version}</h2>
+              <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full border border-[#80DDB7]/35 bg-[#162922] text-[#B9F4D5]">
+                {rel.date}
+              </span>
             </div>
-            <ul className="space-y-2 text-sm text-zinc-400 list-disc pl-5">
+            <ul className="space-y-2 text-sm text-[#A4AAA7] list-disc pl-5">
               {rel.items.map((item) => (
                 <li key={item}>{item}</li>
               ))}
@@ -342,17 +371,18 @@ export function ChangelogPage() {
 
 export function PrivacyPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-16 space-y-6">
-      <h1 className="font-display text-3xl font-semibold">Privacy Policy</h1>
-      <p className="text-sm text-zinc-400 leading-relaxed">
-        In Desktop Edition, all source code, container logs, SQLite metadata,
-        PostgreSQL databases, and backups remain strictly on your local computer.
-        CAMPUS CLOUD does not send telemetry to external servers.
+    <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 space-y-6 lp-reveal">
+      <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#80DDB7]">Legal</p>
+      <h1 className="font-display text-3xl sm:text-4xl font-bold">Privacy Policy</h1>
+      <p className="text-sm text-[#A4AAA7] leading-relaxed">
+        In CAMPUS CLOUD Online, your workspace files, collaboration membership, and
+        integration tokens are scoped strictly to your authenticated account and the
+        shared projects you explicitly accept.
       </p>
-      <p className="text-sm text-zinc-400 leading-relaxed">
-        In Online Edition, workspace files and encrypted integration tokens are
-        scoped strictly to your authenticated account and never exposed in client
-        bundles or public responses.
+      <p className="text-sm text-[#A4AAA7] leading-relaxed">
+        Database connection strings and deployment tokens are used solely to connect
+        your workspace, run your requested queries, and ship deployments to your
+        linked provider.
       </p>
     </div>
   );
@@ -360,13 +390,13 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-16 space-y-6">
-      <h1 className="font-display text-3xl font-semibold">Terms of Use</h1>
-      <p className="text-sm text-zinc-400 leading-relaxed">
-        CAMPUS CLOUD is open-source developer infrastructure software. When using
-        Cloudflare Quick Tunnels in Desktop Edition, public URLs are temporary
-        development tunnels subject to Cloudflare&apos;s usage limits and are not
-        guaranteed for permanent production hosting.
+    <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 space-y-6 lp-reveal">
+      <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#80DDB7]">Legal</p>
+      <h1 className="font-display text-3xl sm:text-4xl font-bold">Terms of Use</h1>
+      <p className="text-sm text-[#A4AAA7] leading-relaxed">
+        CAMPUS CLOUD Online is provided as a browser-based developer studio and
+        collaboration platform. You remain responsible for the code, credentials, and
+        deployments created inside your workspaces.
       </p>
     </div>
   );
@@ -374,42 +404,35 @@ export function TermsPage() {
 
 export function NotFoundPage() {
   return (
-    <div className="min-h-screen bg-[#070709] text-[#f5f3ee] flex flex-col items-center justify-center px-4 text-center space-y-5">
-      <span className="text-xs font-mono uppercase tracking-widest text-zinc-500">
+    <div className="min-h-screen bg-[#07090A] text-[#F4F5F2] flex flex-col items-center justify-center px-4 text-center space-y-5 lp-reveal">
+      <span className="text-xs font-mono uppercase tracking-[0.2em] text-[#80DDB7]">
         404 · Route Not Found
       </span>
-      <h1 className="font-display text-4xl font-semibold">Page not found</h1>
-      <p className="text-sm text-zinc-400 max-w-md">
-        The requested route does not exist in CAMPUS CLOUD. Jump back to the
-        product home, documentation, or either edition.
+      <h1 className="font-display text-4xl sm:text-5xl font-bold">Page not found</h1>
+      <p className="text-sm text-[#A4AAA7] max-w-md">
+        The requested route does not exist in CAMPUS CLOUD. Jump back to the home
+        page, documentation, or Online Studio.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
         <Link
           to="/"
-          className="px-4 py-2 rounded-xl bg-[#f5f3ee] text-zinc-950 text-sm font-medium"
+          className="lp-btn-shine px-5 py-2.5 rounded-full bg-[#B9F4D5] text-[#07090A] text-sm font-bold"
         >
-          Public Home
+          Home
         </Link>
         <Link
           to="/docs"
-          className="px-4 py-2 rounded-xl border border-white/12 text-sm text-zinc-300"
+          className="lp-btn-shine px-5 py-2.5 rounded-full border border-[#303735] bg-[#111416] text-sm text-[#F4F5F2]"
         >
           Docs
         </Link>
         <Link
-          to="/desktop/app"
-          className="px-4 py-2 rounded-xl border border-white/12 text-sm text-zinc-300"
-        >
-          Desktop App
-        </Link>
-        <Link
           to="/online/dashboard"
-          className="px-4 py-2 rounded-xl border border-emerald-400/30 text-sm text-emerald-300"
+          className="lp-btn-shine px-5 py-2.5 rounded-full border border-[#80DDB7]/40 bg-[#162922] text-sm text-[#B9F4D5]"
         >
-          Online Dashboard
+          Online Studio
         </Link>
       </div>
     </div>
   );
 }
-

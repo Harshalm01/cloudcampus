@@ -243,7 +243,12 @@ export function WebModeShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     return localStorage.getItem("cc_sidebar_collapsed") === "1";
   });
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const toggleSidebar = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMobileNavOpen((v) => !v);
+      return;
+    }
     setSidebarCollapsed((prev) => {
       const next = !prev;
       localStorage.setItem("cc_sidebar_collapsed", next ? "1" : "0");
@@ -268,11 +273,11 @@ export function WebModeShell({
   return (
     <div
       data-cc-theme={accentTheme}
-      className="cc-theme-root h-screen w-screen bg-[#090B0C] text-[#F4F5F2] flex flex-col overflow-hidden"
+      className="cc-theme-root h-[100dvh] w-full bg-[#090B0C] text-[#F4F5F2] flex flex-col overflow-hidden"
     >
       {/* Top Bar */}
-      <header className="h-12 px-4 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="h-12 px-2.5 sm:px-4 border-b border-[#303735]/80 bg-[#0D1012] flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={toggleSidebar}
@@ -281,9 +286,9 @@ export function WebModeShell({
           >
             {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
           </button>
-          <div className="flex items-center gap-2.5 shrink-0">
-            <CampusCloudLogoMark className="w-7 h-5" />
-            <div className="leading-tight">
+          <div className="flex items-center gap-2 shrink-0">
+            <CampusCloudLogoMark className="w-6 h-4 sm:w-7 sm:h-5" />
+            <div className="leading-tight hidden sm:block">
               <div className="font-display text-xs font-bold tracking-[0.06em] text-[#F4F5F2]">
                 CAMPUS CLOUD
               </div>
@@ -302,7 +307,7 @@ export function WebModeShell({
                 const found = projects.find((p) => p.id === e.target.value) ?? null;
                 setActiveProject(found);
               }}
-              className="h-8 px-3 rounded-lg bg-[#111416] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5]"
+              className="h-8 px-2 sm:px-3 rounded-lg bg-[#111416] border border-[#303735] text-xs text-[#F4F5F2] focus:outline-none focus:border-[#B9F4D5] min-w-0 max-w-[170px] sm:max-w-[240px] truncate"
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -337,47 +342,66 @@ export function WebModeShell({
         </div>
 
         {/* Right Mode Indicator */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <StatusBadge
-            tone="mint"
-            label={isBrowserOnly ? "Browser Cloud" : "Cloud Connected"}
-            pulse
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden sm:flex">
+            <StatusBadge
+              tone="mint"
+              label={isBrowserOnly ? "Browser Cloud" : "Cloud Connected"}
+              pulse
+            />
+          </div>
+          <span
+            className="sm:hidden w-2.5 h-2.5 rounded-full bg-[#80DDB7] animate-pulse"
+            title={isBrowserOnly ? "Browser Cloud" : "Cloud Connected"}
           />
         </div>
       </header>
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Navigation Sidebar (Collapsible Icon Rail) */}
+      <div className="relative flex-1 flex min-h-0 overflow-hidden">
+        {/* Mobile Backdrop */}
+        {mobileNavOpen && (
+          <div
+            className="fixed inset-0 top-12 bg-black/65 backdrop-blur-[2px] z-30 md:hidden"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
+
+        {/* Left Navigation Sidebar (Overlay Drawer on Mobile, Collapsible Rail on Desktop) */}
         <aside
-          className={`${sidebarCollapsed ? "w-16" : "w-60"
-            } h-full bg-[#0D1012] border-r border-[#303735]/80 flex flex-col justify-between shrink-0 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] relative z-20`}
+          className={`${
+            mobileNavOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+          } ${
+            sidebarCollapsed ? "md:w-16" : "md:w-60"
+          } fixed md:static top-12 bottom-0 left-0 w-64 h-[calc(100dvh-3rem)] md:h-full bg-[#0D1012] border-r border-[#303735]/80 flex flex-col justify-between shrink-0 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] z-40 md:z-20`}
         >
-          <nav className={`${sidebarCollapsed ? "p-2 space-y-3" : "p-3 space-y-5"} overflow-y-auto overflow-x-visible`}>
+          <nav className={`${sidebarCollapsed ? "md:p-2 md:space-y-3" : ""} p-3 space-y-5 overflow-y-auto overflow-x-visible`}>
             {navGroups.map((grp) => (
               <div key={grp.group} className="space-y-1">
-                {!sidebarCollapsed && (
-                  <div className="px-3 pb-1 font-mono text-[10px] uppercase tracking-widest text-[#727B77]">
-                    {grp.group}
-                  </div>
-                )}
+                <div className={`${sidebarCollapsed ? "md:hidden" : ""} px-3 pb-1 font-mono text-[10px] uppercase tracking-widest text-[#727B77]`}>
+                  {grp.group}
+                </div>
                 {grp.items.map((item) => {
                   const Icon = item.icon;
                   const active = section === item.id;
                   return (
                     <button
                       key={item.id}
-                      onClick={() => setSection(item.id)}
+                      onClick={() => {
+                        setSection(item.id);
+                        setMobileNavOpen(false);
+                      }}
                       title={sidebarCollapsed ? item.label : undefined}
-                      className={`group relative w-full h-9 rounded-lg flex items-center ${sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3"
-                        } text-[13px] transition-all duration-150 cursor-pointer ${active
+                      className={`group relative w-full h-9 rounded-lg flex items-center ${
+                        sidebarCollapsed ? "gap-3 px-3 md:justify-center md:px-0" : "gap-3 px-3"
+                      } text-[13px] transition-all duration-150 cursor-pointer ${active
                           ? "bg-[#162922] text-[#B9F4D5] border border-[#80DDB7]/30 font-medium"
                           : "text-[#A4AAA7] hover:text-[#F4F5F2] hover:bg-[#191D20] border border-transparent"
                         }`}
                     >
                       <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#B9F4D5]" : "text-[#727B77]"}`} />
-                      {!sidebarCollapsed && <span>{item.label}</span>}
+                      <span className={sidebarCollapsed ? "md:hidden" : ""}>{item.label}</span>
                       {sidebarCollapsed && (
-                        <span className="pointer-events-none absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-[#111416] border border-[#303735] font-mono text-[11px] text-[#F4F5F2] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-xl z-50">
+                        <span className="hidden md:block pointer-events-none absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-[#111416] border border-[#303735] font-mono text-[11px] text-[#F4F5F2] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-xl z-50">
                           {item.label}
                         </span>
                       )}
@@ -389,44 +413,45 @@ export function WebModeShell({
           </nav>
 
           {/* Bottom User Profile & Logout */}
-          <div className={`${sidebarCollapsed ? "p-2 space-y-2" : "p-3 space-y-2.5"} border-t border-[#303735]/80`}>
-            {!sidebarCollapsed && (
-              <div className="px-3 py-2 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#80DDB7] animate-pulse" />
-                  <div>
-                    <div className="text-[11px] font-medium text-[#F4F5F2]">Cloud Studio</div>
-                    <div className="text-[10px] text-[#80DDB7]">Online</div>
-                  </div>
+          <div className={`${sidebarCollapsed ? "md:p-2 md:space-y-2" : ""} p-3 space-y-2.5 border-t border-[#303735]/80`}>
+            <div className={`${sidebarCollapsed ? "md:hidden" : ""} px-3 py-2 rounded-xl border border-[#303735] bg-[#111416] flex items-center justify-between`}>
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#80DDB7] animate-pulse" />
+                <div>
+                  <div className="text-[11px] font-medium text-[#F4F5F2]">Cloud Studio</div>
+                  <div className="text-[10px] text-[#80DDB7]">Online</div>
                 </div>
-                <Activity className="w-3.5 h-3.5 text-[#80DDB7]" />
               </div>
-            )}
+              <Activity className="w-3.5 h-3.5 text-[#80DDB7]" />
+            </div>
 
             <div
-              className={`rounded-xl border border-[#303735] bg-[#111416] flex items-center ${sidebarCollapsed ? "flex-col gap-2 p-1.5" : "justify-between gap-2 p-2.5"
-                }`}
+              className={`rounded-xl border border-[#303735] bg-[#111416] flex items-center ${
+                sidebarCollapsed ? "justify-between gap-2 p-2.5 md:flex-col md:gap-2 md:p-1.5" : "justify-between gap-2 p-2.5"
+              }`}
             >
               <button
                 type="button"
-                onClick={() => setSection("settings")}
-                className={`flex items-center cursor-pointer group ${sidebarCollapsed ? "justify-center" : "gap-2.5 min-w-0 flex-1 text-left"
-                  }`}
+                onClick={() => {
+                  setSection("settings");
+                  setMobileNavOpen(false);
+                }}
+                className={`flex items-center cursor-pointer group ${
+                  sidebarCollapsed ? "gap-2.5 min-w-0 flex-1 text-left md:justify-center md:flex-none" : "gap-2.5 min-w-0 flex-1 text-left"
+                }`}
                 title="Open Account Settings"
               >
                 <div className="w-8 h-8 rounded-full bg-[#162922] border border-[#80DDB7]/40 flex items-center justify-center text-xs font-bold text-[#B9F4D5] shrink-0">
                   {initials}
                 </div>
-                {!sidebarCollapsed && (
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-[#F4F5F2] group-hover:text-[#B9F4D5] transition-colors truncate">
-                      {username}
-                    </div>
-                    <div className="font-mono text-[10px] text-[#727B77]">
-                      {isBrowserOnly ? "Browser Cloud" : "Signed in"}
-                    </div>
+                <div className={`${sidebarCollapsed ? "md:hidden" : ""} min-w-0`}>
+                  <div className="text-xs font-medium text-[#F4F5F2] group-hover:text-[#B9F4D5] transition-colors truncate">
+                    {username}
                   </div>
-                )}
+                  <div className="font-mono text-[10px] text-[#727B77]">
+                    {isBrowserOnly ? "Browser Cloud" : "Signed in"}
+                  </div>
+                </div>
               </button>
               <button
                 type="button"
@@ -444,7 +469,7 @@ export function WebModeShell({
         </aside>
 
         {/* Main Scrollable Area */}
-        <main className={`flex-1 bg-[#090B0C] ${section === "studio" ? "overflow-hidden p-0" : "overflow-y-auto px-6 py-5"}`}>
+        <main className={`flex-1 min-w-0 bg-[#090B0C] ${section === "studio" ? "overflow-hidden p-0" : "overflow-y-auto px-3 py-3 sm:px-6 sm:py-5"}`}>
           <div key={section} className={section === "studio" ? "h-full animate-view-enter" : "max-w-7xl mx-auto pb-10 animate-view-enter"}>
             {error && (
               <div className="mb-4 p-3 rounded-xl bg-[#1F1215] border border-[#5B212A] text-xs text-[#FCA5A5]">
@@ -1673,16 +1698,16 @@ export function WebModeShell({
       </div>
 
       {/* Bottom Status Bar */}
-      <footer className="h-7 px-4 border-t border-[#303735]/80 bg-[#0D1012] flex items-center justify-between text-[11px] font-mono text-[#727B77] shrink-0">
-        <div className="flex items-center gap-3">
-          <span className="text-[#A4AAA7]">CAMPUS CLOUD WEB</span>
-          <span>·</span>
-          <span className="inline-flex items-center gap-1.5 text-[#80DDB7]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#80DDB7]" />
+      <footer className="h-7 px-2.5 sm:px-4 border-t border-[#303735]/80 bg-[#0D1012] flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-[#727B77] shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <span className="text-[#A4AAA7] hidden sm:inline">CAMPUS CLOUD WEB</span>
+          <span className="hidden sm:inline">·</span>
+          <span className="inline-flex items-center gap-1.5 text-[#80DDB7] truncate">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#80DDB7] shrink-0" />
             {isBrowserOnly ? "Browser Cloud" : "Connected"}
           </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <span>{projects.length} {projects.length === 1 ? "project" : "projects"}</span>
           <span>{liveDomainsCount} live</span>
         </div>

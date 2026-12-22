@@ -80,7 +80,7 @@ export function AssetsDrawer({ existingPaths, onUploadFile, onClose }: AssetsDra
   };
 
   return (
-    <div className="w-80 border-l border-[#303735]/80 bg-[#0D1012] flex flex-col shrink-0 cc-drawer-slide">
+    <div className="absolute inset-0 z-30 w-full md:static md:w-80 md:border-l border-[#303735]/80 bg-[#0D1012] flex flex-col shrink-0 cc-drawer-slide pb-14 md:pb-0">
       <div className="h-10 px-3 border-b border-[#303735]/80 flex items-center justify-between text-xs font-mono shrink-0">
         <span className="inline-flex items-center gap-1.5 text-[#B9F4D5]">
           <ImageIcon className="w-3.5 h-3.5" /> Assets &amp; Media

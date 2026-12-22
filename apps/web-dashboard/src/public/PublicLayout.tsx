@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { ArrowRight, Menu, X } from "lucide-react";
+import { ArrowRight, Menu, Sparkles, X } from "lucide-react";
 
 interface PublicLayoutProps {
   children: ReactNode;
@@ -8,8 +8,9 @@ interface PublicLayoutProps {
 
 const NAV_LINKS = [
   { to: "/", label: "Home", end: true },
-  { to: "/docs", label: "Documentation", end: false },
   { to: "/features", label: "Features", end: false },
+  { to: "/docs", label: "Documentation", end: false },
+  { to: "/changelog", label: "Changelog", end: false },
   { to: "/about", label: "About", end: false },
 ];
 
@@ -22,7 +23,6 @@ export function CampusCloudLogoMark({ className = "w-7 h-7" }: { className?: str
       className={className}
       aria-hidden="true"
     >
-      {/* Orbital ring behind */}
       <ellipse
         cx="24"
         cy="18"
@@ -31,9 +31,8 @@ export function CampusCloudLogoMark({ className = "w-7 h-7" }: { className?: str
         transform="rotate(-17 24 18)"
         stroke="#80DDB7"
         strokeWidth="1.2"
-        strokeOpacity="0.55"
+        strokeOpacity="0.6"
       />
-      {/* Cloud + inner peak arch */}
       <path
         d="M12.5 25.5C8.9 25.5 6 22.7 6 19.2C6 16.1 8.3 13.5 11.3 13C11.9 8.2 16 4.5 21 4.5C25.7 4.5 29.7 7.8 30.7 12.2C34.2 12.6 37 15.6 37 19.2C37 22.7 34.1 25.5 30.5 25.5H28.5L23.5 19.2C22.4 17.8 20.6 17.8 19.5 19.2L14.5 25.5H12.5Z"
         stroke="#B9F4D5"
@@ -42,14 +41,12 @@ export function CampusCloudLogoMark({ className = "w-7 h-7" }: { className?: str
         strokeLinecap="round"
         fill="#111416"
       />
-      {/* 3 stacked server rack bars inside arch */}
       <rect x="17.5" y="20.2" width="8.5" height="2" rx="0.8" fill="#80DDB7" />
       <rect x="17.5" y="23" width="8.5" height="2" rx="0.8" fill="#80DDB7" fillOpacity="0.8" />
       <rect x="17.5" y="25.8" width="8.5" height="2" rx="0.8" fill="#80DDB7" fillOpacity="0.6" />
       <circle cx="24.5" cy="21.2" r="0.6" fill="#F4F5F2" />
       <circle cx="24.5" cy="24" r="0.6" fill="#F4F5F2" />
       <circle cx="24.5" cy="26.8" r="0.6" fill="#F4F5F2" />
-      {/* Orbital star glint */}
       <path
         d="M39.5 5.2L40.1 7.2L42.1 7.8L40.1 8.4L39.5 10.4L38.9 8.4L36.9 7.8L38.9 7.2L39.5 5.2Z"
         fill="#B9F4D5"
@@ -62,49 +59,53 @@ export function PublicLayout({ children }: PublicLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#090B0C] text-[#F4F5F2] flex flex-col selection:bg-[#B9F4D5]/20 selection:text-[#F4F5F2]">
-      {/* Sticky Minimal Graphite Navigation Bar */}
-      <header className="sticky top-0 z-40 border-b border-[#303735]/70 bg-[#090B0C]/95 backdrop-blur-sm">
+    <div className="min-h-screen bg-[#07090A] text-[#F4F5F2] flex flex-col selection:bg-[#B9F4D5]/25 selection:text-[#F4F5F2] overflow-x-hidden">
+      {/* Floating Glass Navbar */}
+      <header className="sticky top-0 z-40 border-b border-[#303735]/70 bg-[#07090A]/80 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-            <CampusCloudLogoMark className="w-8 h-6" />
-            <span className="font-display text-sm sm:text-[15px] font-bold tracking-[0.06em] text-[#F4F5F2]">
-              CAMPUS CLOUD
-            </span>
+            <div className="transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+              <CampusCloudLogoMark className="w-8 h-6" />
+            </div>
+            <div className="leading-none">
+              <span className="block font-display text-sm sm:text-[15px] font-bold tracking-[0.08em] text-[#F4F5F2] group-hover:text-[#B9F4D5] transition-colors">
+                CAMPUS CLOUD
+              </span>
+              <span className="block font-mono text-[9px] tracking-[0.2em] text-[#80DDB7]/80 uppercase mt-0.5">
+                ONLINE STUDIO
+              </span>
+            </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1 h-full" aria-label="Primary">
+          <nav
+            className="hidden md:flex items-center gap-1 p-1 rounded-full border border-[#303735]/80 bg-[#0F1214]/90"
+            aria-label="Primary"
+          >
             {NAV_LINKS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `relative h-full px-4 flex items-center text-sm transition-colors ${
+                  `relative px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all duration-200 ${
                     isActive
-                      ? "text-[#F4F5F2] font-medium"
-                      : "text-[#A4AAA7] hover:text-[#F4F5F2]"
+                      ? "bg-[#162922] text-[#B9F4D5] border border-[#80DDB7]/40 font-semibold shadow-[0_0_18px_-6px_rgba(185,244,213,0.45)]"
+                      : "text-[#A4AAA7] border border-transparent hover:text-[#F4F5F2] hover:bg-[#191D20]"
                   }`
                 }
               >
-                {({ isActive }) => (
-                  <>
-                    <span>{item.label}</span>
-                    {isActive && (
-                      <span className="absolute bottom-0 left-3 right-3 h-[2px] bg-[#B9F4D5]" />
-                    )}
-                  </>
-                )}
+                {item.label}
               </NavLink>
             ))}
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-2.5">
             <Link
               to="/online/dashboard"
-              className="px-4 py-2 rounded-full border border-[#303735] bg-[#111416] text-sm font-medium text-[#F4F5F2] hover:border-[#B9F4D5] hover:text-[#B9F4D5] transition-colors inline-flex items-center gap-1.5"
+              className="lp-btn-shine px-4 py-2 rounded-full bg-[#B9F4D5] text-[#07090A] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-[0_0_24px_-8px_rgba(185,244,213,0.65)]"
             >
-              Get Started
+              <Sparkles className="w-3.5 h-3.5" />
+              Launch Studio
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -112,16 +113,16 @@ export function PublicLayout({ children }: PublicLayoutProps) {
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="md:hidden p-2 rounded-lg border border-[#303735] bg-[#111416] text-[#F4F5F2]"
+            className="md:hidden p-2 rounded-xl border border-[#303735] bg-[#111416] text-[#F4F5F2] active:scale-95 transition-transform"
             aria-label="Toggle navigation menu"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
 
-        {/* Mobile Menu */}
+        {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="md:hidden border-t border-[#303735] bg-[#111416] px-4 py-4 space-y-1.5">
+          <div className="md:hidden border-t border-[#303735] bg-[#0D1012]/98 backdrop-blur-xl px-4 py-4 space-y-1.5 lp-reveal">
             {NAV_LINKS.map((item) => (
               <NavLink
                 key={item.to}
@@ -129,30 +130,25 @@ export function PublicLayout({ children }: PublicLayoutProps) {
                 end={item.end}
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
-                  `block px-3.5 py-2.5 rounded-lg text-sm ${
+                  `block px-4 py-2.5 rounded-xl text-sm transition-all ${
                     isActive
-                      ? "bg-[#191D20] text-[#B9F4D5] border border-[#303735] font-medium"
-                      : "text-[#A4AAA7] hover:text-[#F4F5F2] hover:bg-[#191D20]"
+                      ? "bg-[#162922] text-[#B9F4D5] border border-[#80DDB7]/40 font-semibold"
+                      : "text-[#A4AAA7] hover:text-[#F4F5F2] hover:bg-[#191D20] border border-transparent"
                   }`
                 }
               >
                 {item.label}
               </NavLink>
             ))}
-            <div className="pt-3 mt-2 border-t border-[#303735] flex flex-col gap-2">
+            <div className="pt-3 mt-2 border-t border-[#303735]">
               <Link
                 to="/online/dashboard"
                 onClick={() => setMobileOpen(false)}
-                className="w-full text-center px-4 py-2.5 rounded-full bg-[#B9F4D5] text-[#090B0C] text-sm font-semibold"
+                className="lp-btn-shine w-full text-center px-4 py-3 rounded-full bg-[#B9F4D5] text-[#07090A] text-sm font-bold inline-flex items-center justify-center gap-2"
               >
-                Use Online Edition
-              </Link>
-              <Link
-                to="/download"
-                onClick={() => setMobileOpen(false)}
-                className="w-full text-center px-4 py-2.5 rounded-full border border-[#303735] bg-[#090B0C] text-[#A4AAA7] text-sm font-medium"
-              >
-                Desktop Edition · Coming Soon
+                <Sparkles className="w-4 h-4" />
+                Launch Online Studio
+                <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </div>
@@ -162,37 +158,49 @@ export function PublicLayout({ children }: PublicLayoutProps) {
       {/* Main Content */}
       <main className="flex-1">{children}</main>
 
-      {/* Graphite Footer */}
-      <footer className="border-t border-[#303735]/80 bg-[#090B0C]">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14">
+      {/* Modern Online-Only Footer */}
+      <footer className="relative border-t border-[#303735]/80 bg-[#07090A] overflow-hidden">
+        <div
+          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[560px] h-40 rounded-full bg-[#80DDB7]/10 blur-[80px]"
+          aria-hidden="true"
+        />
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-10">
             <div className="col-span-2 space-y-4">
-              <Link to="/" className="inline-flex items-center gap-2.5">
-                <CampusCloudLogoMark className="w-7 h-5" />
-                <span className="font-display text-sm font-bold tracking-[0.06em] text-[#F4F5F2]">
+              <Link to="/" className="inline-flex items-center gap-2.5 group">
+                <CampusCloudLogoMark className="w-7 h-5 transition-transform duration-300 group-hover:scale-110" />
+                <span className="font-display text-sm font-bold tracking-[0.08em] text-[#F4F5F2]">
                   CAMPUS CLOUD
                 </span>
               </Link>
               <p className="text-sm text-[#A4AAA7] max-w-sm leading-relaxed">
-                Your PC. Your Cloud. Your Infrastructure. Build, run, manage and
-                deploy applications with infrastructure you control — locally or
-                online.
+                All-in-one browser cloud studio. Code together in real time, sketch
+                architectures live, connect PostgreSQL, build Pitch Decks, record
+                Launch Reels, and deploy instantly — zero installs, ₹0 forever.
               </p>
+              <Link
+                to="/online/dashboard"
+                className="lp-btn-shine inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#80DDB7]/40 bg-[#162922]/60 text-xs font-mono text-[#B9F4D5] hover:bg-[#B9F4D5] hover:text-[#07090A]"
+              >
+                <span className="w-2 h-2 rounded-full bg-[#B9F4D5] animate-pulse" />
+                Open Online Studio
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
             <div>
-              <h3 className="text-xs font-mono uppercase tracking-wider text-[#727B77] mb-3.5">
-                Product
+              <h3 className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#727B77] mb-3.5">
+                Platform
               </h3>
               <ul className="space-y-2.5 text-sm text-[#A4AAA7]">
                 <li>
-                  <Link to="/desktop" className="hover:text-[#B9F4D5] transition-colors">
-                    Desktop Edition
+                  <Link to="/online/dashboard" className="hover:text-[#B9F4D5] transition-colors">
+                    Online Studio
                   </Link>
                 </li>
                 <li>
-                  <Link to="/online" className="hover:text-[#B9F4D5] transition-colors">
-                    Online Edition
+                  <Link to="/online/pitch-deck" className="hover:text-[#B9F4D5] transition-colors">
+                    Pitch Deck Studio
                   </Link>
                 </li>
                 <li>
@@ -209,7 +217,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
             </div>
 
             <div>
-              <h3 className="text-xs font-mono uppercase tracking-wider text-[#727B77] mb-3.5">
+              <h3 className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#727B77] mb-3.5">
                 Resources
               </h3>
               <ul className="space-y-2.5 text-sm text-[#A4AAA7]">
@@ -224,21 +232,21 @@ export function PublicLayout({ children }: PublicLayoutProps) {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/docs/faq" className="hover:text-[#B9F4D5] transition-colors">
-                    FAQ
+                  <Link to="/docs/online/studio" className="hover:text-[#B9F4D5] transition-colors">
+                    Web Studio Guide
                   </Link>
                 </li>
                 <li>
-                  <Link to="/docs/troubleshooting" className="hover:text-[#B9F4D5] transition-colors">
-                    Troubleshooting
+                  <Link to="/docs/faq" className="hover:text-[#B9F4D5] transition-colors">
+                    FAQ
                   </Link>
                 </li>
               </ul>
             </div>
 
             <div>
-              <h3 className="text-xs font-mono uppercase tracking-wider text-[#727B77] mb-3.5">
-                Project &amp; Legal
+              <h3 className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#727B77] mb-3.5">
+                Project
               </h3>
               <ul className="space-y-2.5 text-sm text-[#A4AAA7]">
                 <li>
@@ -247,8 +255,8 @@ export function PublicLayout({ children }: PublicLayoutProps) {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/download" className="hover:text-[#B9F4D5] transition-colors">
-                    Download
+                  <Link to="/online" className="hover:text-[#B9F4D5] transition-colors">
+                    How It Works
                   </Link>
                 </li>
                 <li>
@@ -258,7 +266,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
                 </li>
                 <li>
                   <Link to="/terms" className="hover:text-[#B9F4D5] transition-colors">
-                    Terms of Service
+                    Terms of Use
                   </Link>
                 </li>
               </ul>
@@ -266,9 +274,9 @@ export function PublicLayout({ children }: PublicLayoutProps) {
           </div>
 
           <div className="mt-12 pt-6 border-t border-[#303735]/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#727B77]">
-            <span>CAMPUS CLOUD — Local-first developer infrastructure ecosystem.</span>
-            <span className="font-mono text-[#A4AAA7]">
-              Desktop OS · Online Studio · Documentation
+            <span>CAMPUS CLOUD — Browser-native developer cloud &amp; collaboration studio.</span>
+            <span className="font-mono text-[#80DDB7]">
+              100% Online · Real-Time · Zero Installs
             </span>
           </div>
         </div>

@@ -213,7 +213,7 @@ export function SchemaBlueprintDrawer({ projectId, projectName, onClose }: Schem
   }, [visibleTables, positions]);
 
   return (
-    <div className="w-[460px] xl:w-[540px] max-w-[48vw] border-l border-[#303735] bg-[#0B0D0E] flex flex-col shrink-0 cc-drawer-slide">
+    <div className="absolute inset-0 z-30 w-full md:static md:w-[460px] xl:w-[540px] md:max-w-[48vw] md:border-l border-[#303735] bg-[#0B0D0E] flex flex-col shrink-0 cc-drawer-slide pb-14 md:pb-0">
       {/* Header */}
       <div className="h-11 px-3.5 border-b border-[#303735] bg-[#111416] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">

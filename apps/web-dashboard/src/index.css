@@ -148,6 +148,197 @@
   animation: dashFlow 1.4s linear infinite;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ============================================================
+   ONLINE LANDING PAGE — HIGH-MOTION ANIMATIONS
+   ============================================================ */
+@keyframes lpFloatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-9px); }
+}
+
+@keyframes lpFloatMed {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-7px) rotate(0.6deg); }
+}
+
+@keyframes lpFloatFast {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes lpShimmer {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+@keyframes lpGradientPan {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes lpBorderGlow {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(185, 244, 213, 0.16), 0 0 24px -10px rgba(128, 221, 183, 0.25); }
+  50% { box-shadow: 0 0 0 1px rgba(185, 244, 213, 0.45), 0 0 38px -8px rgba(128, 221, 183, 0.5); }
+}
+
+@keyframes lpMarquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes lpOrbitDash {
+  to { stroke-dashoffset: -120; }
+}
+
+@keyframes lpPulseScale {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.16); opacity: 0.9; }
+}
+
+@keyframes lpCursorGlideA {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(42px, -18px); }
+  55% { transform: translate(18px, 26px); }
+  80% { transform: translate(-24px, 8px); }
+}
+
+@keyframes lpCursorGlideB {
+  0%, 100% { transform: translate(0, 0); }
+  30% { transform: translate(-36px, 20px); }
+  65% { transform: translate(22px, 32px); }
+}
+
+@keyframes lpScanline {
+  0% { transform: translateY(-100%); opacity: 0; }
+  15% { opacity: 0.65; }
+  85% { opacity: 0.65; }
+  100% { transform: translateY(420%); opacity: 0; }
+}
+
+@keyframes lpRevealUp {
+  from { opacity: 0; transform: translateY(20px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.lp-float-slow { animation: lpFloatSlow 5.2s ease-in-out infinite; }
+.lp-float-med { animation: lpFloatMed 4.1s ease-in-out infinite; }
+.lp-float-fast { animation: lpFloatFast 3.3s ease-in-out infinite; }
+.lp-orbit-dash { animation: lpOrbitDash 9s linear infinite; }
+.lp-pulse-scale { animation: lpPulseScale 4.8s ease-in-out infinite; }
+.lp-border-glow { animation: lpBorderGlow 3.6s ease-in-out infinite; }
+.lp-cursor-a { animation: lpCursorGlideA 6.5s ease-in-out infinite; }
+.lp-cursor-b { animation: lpCursorGlideB 7.8s ease-in-out infinite; }
+.lp-scanline { animation: lpScanline 4.2s ease-in-out infinite; }
+
+.lp-gradient-text {
+  background: linear-gradient(120deg, #B9F4D5 0%, #67E8F9 45%, #80DDB7 75%, #B9F4D5 100%);
+  background-size: 220% 220%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lpGradientPan 5.5s ease infinite;
+}
+
+.lp-btn-shine {
+  position: relative;
+  overflow: hidden;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, background-color 220ms ease, border-color 220ms ease;
+}
+
+.lp-btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.lp-btn-shine:hover {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow: 0 12px 30px -10px rgba(185, 244, 213, 0.45);
+}
+
+.lp-btn-shine:hover::after {
+  animation: lpShimmer 760ms ease forwards;
+}
+
+.lp-btn-shine:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.lp-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 260ms ease, box-shadow 280ms ease, background-color 260ms ease;
+}
+
+.lp-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), rgba(185, 244, 213, 0.11), transparent 65%);
+  opacity: 0;
+  transition: opacity 280ms ease;
+  pointer-events: none;
+}
+
+.lp-card:hover {
+  transform: translateY(-5px);
+  border-color: rgba(185, 244, 213, 0.5);
+  box-shadow: 0 22px 48px -20px rgba(128, 221, 183, 0.28), inset 0 1px 0 rgba(185, 244, 213, 0.16);
+}
+
+.lp-card:hover::before {
+  opacity: 1;
+}
+
+.lp-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: lpMarquee 26s linear infinite;
+}
+
+.lp-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+.lp-reveal {
+  animation: lpRevealUp 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lp-delay-1 { animation-delay: 80ms; }
+.lp-delay-2 { animation-delay: 160ms; }
+.lp-delay-3 { animation-delay: 240ms; }
+.lp-delay-4 { animation-delay: 320ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-float-slow,
+  .lp-float-med,
+  .lp-float-fast,
+  .lp-orbit-dash,
+  .lp-pulse-scale,
+  .lp-border-glow,
+  .lp-cursor-a,
+  .lp-cursor-b,
+  .lp-scanline,
+  .lp-gradient-text,
+  .lp-marquee-track,
+  .lp-reveal {
+    animation: none !important;
+  }
+}
+
 @keyframes otpPop {
   0% {
     transform: scale(0.86);
