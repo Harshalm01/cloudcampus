@@ -2,20 +2,14 @@ import { useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
-  Award,
   BookOpen,
   Check,
   Clapperboard,
-  Code2,
   Database,
-  GitBranch,
   Globe,
-  Headphones,
   Layers,
-  Network,
   PenTool,
   Presentation,
-  QrCode,
   Rocket,
   Sparkles,
   Users,
@@ -23,6 +17,7 @@ import {
 } from "lucide-react";
 import { EcosystemHeroVisual } from "../EcosystemHeroVisual";
 import { ScrollReveal } from "../ScrollMotion";
+import { CinematicScrollShowcase } from "../CinematicScrollShowcase";
 
 function setCardGlow(e: MouseEvent<HTMLElement>) {
   const rect = e.currentTarget.getBoundingClientRect();
@@ -144,39 +139,6 @@ const INTERACTIVE_FLOWS = [
     out1: "✓ Detected stack & auto-adapted routes/assets cleanly",
     out2: "● Static, React, Vite, Next.js, Node & Python supported",
     out3: "→ LIVE HTTPS URL ready · SSL active · SSO auto-cleared",
-  },
-];
-
-const EXTRA_HIGHLIGHTS = [
-  {
-    icon: Code2,
-    title: "35+ Language Web Studio",
-    desc: "Monaco Editor with persistent tabs, blank workspaces, smart entry-file detection on Run, and live device preview.",
-  },
-  {
-    icon: Headphones,
-    title: "Built-In Voice Huddles",
-    desc: "Jump into a free project voice room right beside the Members button while pair-programming.",
-  },
-  {
-    icon: QrCode,
-    title: "QR Share & Launch Certificate",
-    desc: "Animated QR pass and replayable thermal Launch Certificate unlocked strictly on successful READY deploys.",
-  },
-  {
-    icon: Award,
-    title: "Developer Card Builder",
-    desc: "Customize and print your animated developer profile card right from Settings.",
-  },
-  {
-    icon: GitBranch,
-    title: "GitHub Actions & Heatmap",
-    desc: "Push, change repos, create branches, browse commit history graphs, and view live contribution heatmaps.",
-  },
-  {
-    icon: Network,
-    title: "Schema ER Blueprint Drawer",
-    desc: "Live visual database entity-relationship drawer placed right next to Sketch inside the Studio Dock.",
   },
 ];
 
@@ -440,45 +402,8 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* MORE POWERFUL TOOLS */}
-      <section className="border-b border-[#303735]/60 bg-[#090B0C]">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-22">
-          <ScrollReveal>
-          <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
-            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#727B77]">
-              MORE BUILT-IN TOOLS
-            </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight">
-              Packed with extras you won&apos;t find anywhere else.
-            </h2>
-          </div>
-          </ScrollReveal>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {EXTRA_HIGHLIGHTS.map((item, idx) => {
-              const Icon = item.icon;
-              return (
-                <ScrollReveal key={item.title} delayMs={(idx % 3) * 80}>
-                <div
-                  onMouseMove={setCardGlow}
-                  className="lp-card h-full group p-5 rounded-2xl border border-[#303735] bg-[#111416] flex items-start gap-4"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-[#162922] border border-[#80DDB7]/30 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
-                    <Icon className="w-4 h-4 text-[#B9F4D5]" />
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="font-display text-base font-semibold text-[#F4F5F2] group-hover:text-[#B9F4D5] transition-colors">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-[#A4AAA7] leading-relaxed">{item.desc}</p>
-                  </div>
-                </div>
-                </ScrollReveal>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+      {/* CINEMATIC SCROLL-PINNED FEATURE SHOWCASE */}
+      <CinematicScrollShowcase />
 
       {/* BEFORE VS WITH */}
       <section className="border-b border-[#303735]/60 bg-[#0C0F11]">
