@@ -56,6 +56,7 @@ export function PitchDeckView({ activeProject, username }: PitchDeckViewProps) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [selectedElId, setSelectedElId] = useState<string | null>(null);
   const [themeId, setThemeId] = useState<DeckThemeId>("mint");
+  const [bgStyle, setBgStyle] = useState<"grid" | "glow" | "clean">("grid");
   const [presenting, setPresenting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [dbTables, setDbTables] = useState<string[]>([]);
@@ -187,6 +188,19 @@ export function PitchDeckView({ activeProject, username }: PitchDeckViewProps) {
     };
     updateSlide((s) => ({ ...s, elements: [...s.elements, el] }));
     setSelectedElId(el.id);
+  };
+
+  const duplicateElement = (elId: string) => {
+    const src = currentSlide?.elements.find((e) => e.id === elId);
+    if (!src) return;
+    const copy: SlideElement = {
+      ...src,
+      id: uid("el"),
+      x: Math.min(88, src.x + 2.5),
+      y: Math.min(86, src.y + 3.5),
+    };
+    updateSlide((s) => ({ ...s, elements: [...s.elements, copy] }));
+    setSelectedElId(copy.id);
   };
 
   const deleteElement = (elId: string) => {
@@ -488,6 +502,7 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
     return (
       <div
         key={el.id}
+        onClick={interactive ? (e) => { e.stopPropagation(); setSelectedElId(el.id); } : undefined}
         onMouseDown={interactive ? (e) => handleElMouseDown(e, el) : undefined}
         style={{
           left: `${el.x}%`,
@@ -618,13 +633,20 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
 
   const renderSlideShell = (slide: DeckSlide, idx: number, interactive: boolean, mini = false) => {
     const pct = ((idx + 1) / Math.max(1, slides.length)) * 100;
+    const bgImage =
+      bgStyle === "grid"
+        ? `radial-gradient(circle at 82% 24%, ${theme.bgGlow}, transparent 48%), radial-gradient(${theme.gridDot} 1px, transparent 1px)`
+        : bgStyle === "glow"
+        ? `radial-gradient(circle at 85% 18%, ${theme.bgGlow}, transparent 46%), radial-gradient(circle at 12% 88%, ${theme.bgGlow}, transparent 42%)`
+        : "none";
+    const bgSize = bgStyle === "grid" ? (mini ? "100% 100%, 8px 8px" : "100% 100%, 22px 22px") : "100% 100%";
     return (
       <div
-        className="relative w-full h-full overflow-hidden"
+        className="relative w-full h-full overflow-hidden animate-view-enter"
         style={{
           backgroundColor: theme.bg,
-          backgroundImage: `radial-gradient(circle at 82% 24%, ${theme.bgGlow}, transparent 48%), radial-gradient(${theme.gridDot} 1px, transparent 1px)`,
-          backgroundSize: mini ? "100% 100%, 8px 8px" : "100% 100%, 22px 22px",
+          backgroundImage: bgImage,
+          backgroundSize: bgSize,
         }}
       >
         {/* Top Editorial Accent Stripe */}
@@ -704,6 +726,17 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
             {Object.values(DECK_THEMES).map((t) => (
               <option key={t.id} value={t.id}>{t.label}</option>
             ))}
+          </select>
+
+          <select
+            value={bgStyle}
+            onChange={(e) => setBgStyle(e.target.value as "grid" | "glow" | "clean")}
+            className="h-8 px-2.5 rounded-lg border border-[#303735] bg-[#090B0C] text-[11px] font-mono text-[#A4AAA7] focus:outline-none focus:border-[#B9F4D5]"
+            title="Slide background style"
+          >
+            <option value="grid">BG: Blueprint</option>
+            <option value="glow">BG: Ambient</option>
+            <option value="clean">BG: Clean</option>
           </select>
 
           <button
@@ -827,13 +860,22 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
                 <span className="font-mono text-[10px] uppercase tracking-wider text-[#B9F4D5]">
                   Edit {selectedEl.type}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => deleteElement(selectedEl.id)}
-                  className="text-[11px] font-mono text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" /> Delete Element
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => duplicateElement(selectedEl.id)}
+                    className="text-[11px] font-mono text-[#80DDB7] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" /> Duplicate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteElement(selectedEl.id)}
+                    className="text-[11px] font-mono text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" /> Delete Element
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <textarea
@@ -895,6 +937,29 @@ body { margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI',
                       <option value="center">Center</option>
                       <option value="right">Right</option>
                     </select>
+                    <button
+                      type="button"
+                      onClick={() => updateElement(selectedEl.id, { bold: !selectedEl.bold })}
+                      className={`h-7 px-2.5 rounded border font-mono text-[10px] font-bold cursor-pointer ${
+                        selectedEl.bold
+                          ? "border-[#B9F4D5] bg-[#162922] text-[#B9F4D5]"
+                          : "border-[#303735] bg-[#090B0C] text-[#A4AAA7]"
+                      }`}
+                    >
+                      B
+                    </button>
+                    {(selectedEl.type === "card" || selectedEl.type === "stat") && (
+                      <select
+                        value={selectedEl.accentBar ?? "none"}
+                        onChange={(e) => updateElement(selectedEl.id, { accentBar: e.target.value as "top" | "left" | "none" })}
+                        className="h-7 px-2 rounded bg-[#090B0C] border border-[#303735] text-[#F4F5F2] font-mono text-[10px]"
+                        title="Card accent border"
+                      >
+                        <option value="top">Bar: Top</option>
+                        <option value="left">Bar: Left</option>
+                        <option value="none">Bar: None</option>
+                      </select>
+                    )}
                   </div>
                 </div>
               </div>
