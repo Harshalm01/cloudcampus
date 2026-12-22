@@ -376,8 +376,8 @@ export function CinematicScrollShowcase() {
       </div>
 
       {/* Desktop Scroll-Pinned Cinematic Stage */}
-      <div ref={trackRef} className="hidden lg:block relative h-[420vh]">
-        <div className="sticky top-16 h-[calc(100vh-4rem)] flex items-center overflow-hidden">
+      <div ref={trackRef} className="hidden lg:block relative h-[320vh]">
+        <div className="sticky top-16 h-[calc(100vh-4rem)] flex items-center overflow-x-clip">
           {/* Dynamic ambient glow matching active chapter */}
           <div
             className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[780px] h-[440px] rounded-full blur-[140px] opacity-18 transition-colors duration-700"

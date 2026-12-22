@@ -61,7 +61,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#07090A] text-[#F4F5F2] flex flex-col selection:bg-[#B9F4D5]/25 selection:text-[#F4F5F2] overflow-x-hidden">
+    <div className="min-h-screen bg-[#07090A] text-[#F4F5F2] flex flex-col selection:bg-[#B9F4D5]/25 selection:text-[#F4F5F2] overflow-x-clip">
       <ScrollProgressBar />
       {/* Floating Glass Navbar */}
       <header className="sticky top-0 z-40 border-b border-[#303735]/70 bg-[#07090A]/80 backdrop-blur-xl">

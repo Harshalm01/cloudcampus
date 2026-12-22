@@ -148,7 +148,7 @@ export function HomePage() {
     INTERACTIVE_FLOWS.find((f) => f.id === activeFlowId) ?? INTERACTIVE_FLOWS[0];
 
   return (
-    <div className="bg-[#07090A] text-[#F4F5F2] overflow-hidden">
+    <div className="bg-[#07090A] text-[#F4F5F2] overflow-x-clip">
       {/* HERO SECTION */}
       <section className="relative border-b border-[#303735]/60">
         {/* Ambient Background Glows & Grid */}
